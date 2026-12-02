@@ -4,7 +4,7 @@ services:
     container_name: ${CONTAINER_PREFIX:-}affine
     restart: unless-stopped
     ports:
-      - ${AFFINE_PORT}:3010
+      - ${AFFINE_BIND:-127.0.0.1}:${AFFINE_PORT}:3010
     environment:
       AFFINE_CONFIG_PATH: /root/.affine/config
       NODE_ENV: production
@@ -17,6 +17,8 @@ services:
       MAILER_USER: ${AFFINE_MAILER_USER:-}
       MAILER_PASSWORD: ${AFFINE_MAILER_PASSWORD:-}
       MAILER_SENDER: ${AFFINE_MAILER_SENDER:-}
+      # An authority of your own (AFFINE_EXTRA_CA_FILE), trusted besides the public ones.
+      NODE_EXTRA_CA_CERTS: ${AFFINE_EXTRA_CA_FILE:+/etc/ssl/via-extra-ca.pem}
     # Without a published address Authentik is reached as authentik.localhost: the browser
     # resolves that to this machine, the container through this entry.
     extra_hosts:
@@ -24,6 +26,7 @@ services:
     volumes:
       - affine-config:/root/.affine/config
       - affine-storage:/root/.affine/storage
+      - ${AFFINE_EXTRA_CA_FILE:-${VIA_APP_DATA_DIR}/extra-ca.pem}:/etc/ssl/via-extra-ca.pem:ro
     networks:
       - apps
     depends_on:

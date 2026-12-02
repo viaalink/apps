@@ -15,3 +15,5 @@ setup:
   - name: Wait until Qdrant answers
     waitFor: "http://127.0.0.1:${{ env.QDRANT_PORT }}/readyz"
     timeoutMs: 300000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/qdrant}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/qdrant}/../authentik/scripts/proxy-client.ts" qdrant --if-asked; fi

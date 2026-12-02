@@ -4,7 +4,8 @@
  * Purpose: set Zammad up after it started, without a person: make the first
  *          administrator when there is none (otherwise the first visitor of a
  *          published Zammad makes themselves administrator), close the
- *          first-run wizard, and put a working API token in .env.
+ *          first-run wizard and, together with it, the registration of new
+ *          customers by themselves, and put a working API token in .env.
  *          Safe to run on every start: when the token works it changes nothing.
  * Usage:   bun packages/zammad/scripts/setup.ts   (from the project folder)
  * Called by: `via app setup zammad` (app.yaml), which the start recipe runs.
@@ -77,6 +78,10 @@ end
 unless Setting.get('system_init_done')
   Setting.set('system_init_done', true)
   puts 'VIA wizard-closed'
+  # A new Zammad lets anyone register as a customer. On a first setup that is switched off:
+  # people get their account from an agent, from Authentik, or by writing to the helpdesk.
+  Setting.set('user_create_account', false)
+  puts 'VIA registration-closed'
 end
 perms = Permission.where(active: true).pluck(:name)
 t = Token.create!(action: 'api', user_id: u.id, persistent: true,
@@ -116,6 +121,8 @@ if (made) {
   ts(`  ✓ Administrator ${made.split(" ")[2]} made; its password is in .env (ZAMMAD_ADMIN_PASSWORD).`);
 }
 if (said.includes("VIA wizard-closed")) ts("  ✓ First-run wizard closed.");
+if (said.includes("VIA registration-closed"))
+  ts("  ✓ Nobody registers themselves (Admin > Security > Base: New User Accounts switches it back on).");
 
 const token =
   said

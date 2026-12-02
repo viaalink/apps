@@ -79,8 +79,25 @@ AUTHENTIK_PUBLIC_URL = os.environ.get("AUTHENTIK_URL", "")
 
 # Sign-in through Authentik when a sign-in client is set; Superset's own login otherwise.
 AUTH_TYPE = AUTH_OAUTH if os.environ.get("SUPERSET_OAUTH_CLIENT_ID") and AUTHENTIK_PUBLIC_URL else AUTH_DB
-AUTH_USER_REGISTRATION = True
+# A person who comes from Authentik for the first time gets an account. With Superset's own
+# login nobody registers by themselves: the administrator makes the accounts.
+AUTH_USER_REGISTRATION = AUTH_TYPE == AUTH_OAUTH
 AUTH_USER_REGISTRATION_ROLE = "Gamma"
+
+# With Authentik connected, Superset knows a person by their username there, and what they may
+# do follows their groups in Authentik at every sign-in:
+#   authentik Admins, superset-admins   Admin: databases, people, everything
+#   superset-editors                    Alpha: make charts and dashboards on every dataset
+#   anyone else                         Gamma: look at what was shared with them
+# Authentik's first administrator (akadmin) is in "authentik Admins", so that account
+# administers Superset. The administrator from .env signs in with a password only while
+# Authentik is not connected.
+AUTH_ROLES_MAPPING = {
+    "authentik Admins": ["Admin"],
+    "superset-admins": ["Admin"],
+    "superset-editors": ["Alpha"],
+}
+AUTH_ROLES_SYNC_AT_LOGIN = True
 
 OAUTH_PROVIDERS = [
     {

@@ -25,3 +25,5 @@ setup:
     timeoutMs: 1200000
   - name: Wait until the database is set up and the administrator exists
     run: bash "${VIA_APP_DIR:-packages/superset}/scripts/setup-check.sh"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/superset}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/superset}/../authentik/scripts/proxy-client.ts" superset --if-asked; fi

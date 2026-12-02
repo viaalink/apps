@@ -17,3 +17,5 @@ setup:
   - name: Wait until Stirling-PDF answers
     waitFor: "http://127.0.0.1:${{ env.STIRLING_PDF_PORT }}/api/v1/info/status"
     timeoutMs: 600000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/stirling-pdf}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/stirling-pdf}/../authentik/scripts/proxy-client.ts" stirling-pdf --if-asked; fi

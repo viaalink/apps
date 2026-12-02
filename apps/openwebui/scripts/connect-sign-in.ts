@@ -22,11 +22,16 @@ const CALLBACK = "/oauth/oidc/callback";
 const makeClient = authentikScript("oidc-client.ts", "Open WebUI");
 if (!makeClient) process.exit(0);
 
-const made = Bun.spawnSync(["bun", makeClient, "openwebui", `--redirect-path=${CALLBACK}`, "--name=Open WebUI"], {
-  stdout: "inherit",
-  stderr: "inherit",
-  env: { ...process.env },
-});
+// Open WebUI gives a person who signs in the account it already has for their e-mail address,
+// and does not ask whether the address is verified: Authentik hands it only verified addresses.
+const made = Bun.spawnSync(
+  ["bun", makeClient, "openwebui", `--redirect-path=${CALLBACK}`, "--name=Open WebUI", "--verified-email-only"],
+  {
+    stdout: "inherit",
+    stderr: "inherit",
+    env: { ...process.env },
+  },
+);
 if (made.exitCode !== 0) {
   console.error("[openwebui] ERROR: Authentik could not make the sign-in for Open WebUI.");
   process.exit(1);

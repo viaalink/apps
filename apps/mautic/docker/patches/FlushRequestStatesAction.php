@@ -37,9 +37,11 @@ class FlushRequestStatesAction extends AbstractProfileAction
      */
     protected function doExecute(ProfileContext $context)
     {
-        // Double-POST race condition fix: skip immediate flush.
-        // Let cache TTL (2 min) handle cleanup instead.
-        error_log("SAML_DEBUG: FlushRequestStatesAction SKIPPED (race condition fix)");
+        // The one change to this file: the request is not forgotten at the first answer.
+        // Authentik's page posts its answer twice, a few milliseconds apart, and the browser
+        // shows what the second post gets; that post must still find the request it answers.
+        // The store forgets a request by itself after two minutes, and an answer is used once
+        // (RepeatedIdValidatorAction).
         return;
         $this->flush($context->getInboundContext()->getSubContext(ProfileContexts::REQUEST_STATE, null));
         foreach ($context as $child) {

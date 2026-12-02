@@ -16,7 +16,9 @@ setup:
   - name: Wait until Redmine answers
     waitFor: "http://127.0.0.1:${{ env.REDMINE_PORT }}/"
     timeoutMs: 600000
-  - name: Load default data, replace the first password, make the API key
+  - name: Load default data, replace the first password, close Redmine to visitors, make the API key
     run: bun "${VIA_APP_DIR:-packages/redmine}/scripts/setup.ts"
   - name: Connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/redmine}/scripts/connect-sign-in.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/redmine}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/redmine}/../authentik/scripts/proxy-client.ts" redmine --if-asked; fi

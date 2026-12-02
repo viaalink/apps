@@ -19,3 +19,7 @@ setup:
     timeoutMs: 600000
   - name: Turn the open sign-up form off (accounts come from single sign-on)
     run: bun "${VIA_APP_DIR:-packages/openwebui}/scripts/enforce-signup-off.ts"
+  - name: Make the first administrator when there is no account yet
+    run: bun "${VIA_APP_DIR:-packages/openwebui}/scripts/first-admin.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/openwebui}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/openwebui}/../authentik/scripts/proxy-client.ts" openwebui --if-asked; fi

@@ -23,9 +23,12 @@ services:
       # Who may call the tools: the project's own key and the keys the installation added.
       # MCP_API_KEYS is where an installation from before this app kept its keys.
       MCP_API_KEYS: ${MCP_SERVER_API_KEY:-},${MCP_SERVER_EXTRA_API_KEYS:-},${MCP_API_KEYS:-}
+      # The project's own key once more, by itself: the request log names it apart from the others.
+      MCP_PROJECT_API_KEY: ${MCP_SERVER_API_KEY:-}
       # Signs the personal keys people get after signing in. An installation from before
       # this app signed them with MCP_OAUTH_CLIENT_SECRET; its keys stay valid.
-      MCP_SIGNING_SECRET: ${MCP_OAUTH_CLIENT_SECRET:-${MCP_SERVER_SIGNING_SECRET}}
+      # Without it nothing is started: a server with no signing secret cannot tell its own keys from made-up ones.
+      MCP_SIGNING_SECRET: ${MCP_OAUTH_CLIENT_SECRET:-${MCP_SERVER_SIGNING_SECRET:?MCP_SERVER_SIGNING_SECRET is not in .env. Run 'via env init' in the project (it adds the keys of this app that are missing and keeps every value that is there), then start again}}
       MCP_OAUTH_DB: /app/data/oauth.sqlite
       CONTAINER_PREFIX: ${CONTAINER_PREFIX:-}
       MCP_APPS_NETWORK: ${VIA_APPS_NETWORK}
@@ -77,7 +80,7 @@ services:
   # Opt-in read access to Docker: runs only when MCP_SERVER_DOCKER_SOCKET names the socket
   # (scale is 0 without it). The server never gets the socket itself. This proxy answers
   # the MCP server's container only, and only: is Docker there, which containers exist,
-  # what is their state, what did they log. Every other call, and every call that changes
+  # what is their state, what did they log, what is an image they run. Every other call, and every call that changes
   # something, is refused.
   mcp-server-docker:
     image: ${MCP_SERVER_DOCKER_PROXY_IMAGE}
@@ -96,7 +99,7 @@ services:
     - -loglevel=info
     - -listenip=0.0.0.0
     - -allowfrom=${CONTAINER_PREFIX:-}mcp-server
-    - -allowGET=/(v1\.[0-9]{1,2}/)?(_ping|version|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs))
+    - -allowGET=/(v1\.[0-9]{1,2}/)?(_ping|version|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs)|images/[a-zA-Z0-9_.:/@-]+/json)
     - -allowHEAD=/_ping
     volumes:
     - ${MCP_SERVER_DOCKER_SOCKET:-${VIA_APP_DATA_DIR}/no-docker}:/var/run/docker.sock:ro

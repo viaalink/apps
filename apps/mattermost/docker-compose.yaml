@@ -29,9 +29,9 @@ services:
     container_name: ${CONTAINER_PREFIX:-}mattermost
     restart: unless-stopped
     ports:
-    - ${MATTERMOST_PORT}:8065
-    - ${MATTERMOST_CALLS_PORT}:8443/udp
-    - ${MATTERMOST_CALLS_PORT}:8443/tcp
+    - ${MATTERMOST_BIND:-127.0.0.1}:${MATTERMOST_PORT}:8065
+    - ${MATTERMOST_CALLS_BIND:-127.0.0.1}:${MATTERMOST_CALLS_PORT}:8443/udp
+    - ${MATTERMOST_CALLS_BIND:-127.0.0.1}:${MATTERMOST_CALLS_PORT}:8443/tcp
     environment:
       TZ: ${TIMEZONE:-UTC}
       MM_SQLSETTINGS_DRIVERNAME: postgres

@@ -21,6 +21,8 @@ services:
       PROXY_PASSWORD: ${FIRECRAWL_PROXY_PASSWORD:-}
       BLOCK_MEDIA: ${FIRECRAWL_BLOCK_MEDIA:-}
       MAX_CONCURRENT_PAGES: ${FIRECRAWL_CRAWL_CONCURRENT_REQUESTS:-10}
+      # The same choice as for the API below: private addresses are refused unless asked for.
+      ALLOW_LOCAL_WEBHOOKS: ${FIRECRAWL_ALLOW_PRIVATE_ADDRESSES}
     networks:
     - apps
     cpus: 2.0
@@ -75,6 +77,10 @@ services:
       PROXY_PASSWORD: ${FIRECRAWL_PROXY_PASSWORD:-}
       SEARXNG_ENDPOINT: ${FIRECRAWL_SEARXNG_ENDPOINT:-}
       SELF_HOSTED_WEBHOOK_URL: ${FIRECRAWL_WEBHOOK_URL:-}
+      # Firecrawl refuses to fetch addresses of a private network: nobody uses it to read the
+      # other apps of this machine or your intranet. "true" lifts that, for an installation
+      # that is meant to read pages of its own network.
+      ALLOW_LOCAL_WEBHOOKS: ${FIRECRAWL_ALLOW_PRIVATE_ADDRESSES}
     depends_on:
       firecrawl-redis:
         condition: service_started

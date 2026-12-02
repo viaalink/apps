@@ -2,7 +2,7 @@
 spec: 1
 id: vaultwarden
 name: Vaultwarden
-summary: "Password manager for teams, compatible with the Bitwarden apps. Connects its sign-in to Authentik when that runs in the project."
+summary: "Password manager for teams, compatible with the Bitwarden apps. Connects its sign-in to Authentik when that runs in the project. Its web vault works on an https address only."
 category: security
 license: AGPL-3.0-only
 upstream:
@@ -13,6 +13,8 @@ data:
 files:
   # Holds ADMIN_TOKEN (an argon2 hash) for the admin page; written by the prepare step.
   - to: secrets.env
+  # Stands in for VAULTWARDEN_EXTRA_CA_FILE while that is not set; stays empty.
+  - to: extra-ca.pem
 prepare:
   - name: Give the admin page a token when it has none
     run: bun "${VIA_APP_DIR:-packages/vaultwarden}/scripts/admin-token.ts"
@@ -24,3 +26,5 @@ setup:
     timeoutMs: 600000
   - name: Invite the first person when an address is set
     run: bun "${VIA_APP_DIR:-packages/vaultwarden}/scripts/setup.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/vaultwarden}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/vaultwarden}/../authentik/scripts/proxy-client.ts" vaultwarden --if-asked; fi

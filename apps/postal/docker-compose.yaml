@@ -60,7 +60,7 @@ services:
     mem_limit: 768m
     command: postal web-server
     ports:
-    - ${POSTAL_PORT}:5000
+    - ${POSTAL_BIND:-127.0.0.1}:${POSTAL_PORT}:5000
     environment:
       POSTAL_SIGNING_KEY_PATH: /config/signing.key
       MAIN_DB_HOST: ${CONTAINER_PREFIX:-}postal-mariadb
@@ -78,9 +78,16 @@ services:
       POSTAL_FORCE_PROTO: ${POSTAL_WEB_PROTOCOL:-http}
       WAIT_FOR_TARGETS: ${CONTAINER_PREFIX:-}postal-mariadb:3306 ${CONTAINER_PREFIX:-}postal-rabbitmq:5672
       WAIT_FOR_TIMEOUT: 90
+    # Without a published address Authentik is reached as authentik.localhost: the browser
+    # resolves that to this machine, the container through this entry.
+    extra_hosts:
+    - authentik.localhost:host-gateway
     volumes:
     - ${VIA_APP_DATA_DIR}/config:/config:ro
     - ./config/force_https.rb:/opt/postal/app/config/initializers/force_https.rb:ro
+    # An authority of your own (POSTAL_EXTRA_CA_FILE), which config/extra_ca.rb makes Postal trust.
+    - ${POSTAL_EXTRA_CA_FILE:-${VIA_APP_DATA_DIR}/extra-ca.pem}:/etc/ssl/via-extra-ca.pem:ro
+    - ./config/extra_ca.rb:/opt/postal/app/config/initializers/extra_ca.rb:ro
     networks:
     - apps
     healthcheck:

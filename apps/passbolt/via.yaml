@@ -1,0 +1,18 @@
+version: 1
+network:
+  services:
+    passbolt:
+      name: Passbolt
+      dial: "127.0.0.1:${{ env.PASSBOLT_PORT }}"
+      host: "${{ macro.hostname('env:PASSBOLT_URL') }}"
+      responseHeaders:
+        Cache-Control: ["no-store, no-cache, must-revalidate, proxy-revalidate"]
+        Pragma: ["no-cache"]
+        Expires: ["0"]
+      # No basic_auth and no edge sign-in: the browser extension and the mobile apps talk to
+      # the API directly and cannot pass a second login.
+      public: true
+      subdomain: passbolt
+      env:
+        PASSBOLT_URL: "${{ macro.exposedOrigin() }}"
+      priority: 50

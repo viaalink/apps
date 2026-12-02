@@ -59,7 +59,7 @@ services:
     memswap_limit: 2g
     mem_reservation: 1g
     ports:
-    - ${N8N_PORT}:${N8N_CONTAINER_PORT}
+    - ${N8N_BIND:-127.0.0.1}:${N8N_PORT}:${N8N_CONTAINER_PORT}
     env_file:
     - ${VIA_APP_DATA_DIR}/n8n.env
     environment:

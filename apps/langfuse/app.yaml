@@ -14,6 +14,9 @@ data:
   - clickhouse/logs
   - redis
   - minio
+files:
+  # Stands in for LANGFUSE_EXTRA_CA_FILE while that is not set; stays empty.
+  - to: extra-ca.pem
 prepare:
   - name: Connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/langfuse}/scripts/connect-sign-in.ts"
@@ -21,3 +24,5 @@ setup:
   - name: Wait until Langfuse answers (the first start fills the databases; this takes minutes)
     waitFor: "http://127.0.0.1:${{ env.LANGFUSE_PORT }}/api/public/health"
     timeoutMs: 900000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/langfuse}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/langfuse}/../authentik/scripts/proxy-client.ts" langfuse --if-asked; fi

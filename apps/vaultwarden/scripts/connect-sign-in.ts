@@ -35,10 +35,20 @@ if (!envGet("VAULTWARDEN_OAUTH_CLIENT_ID") && envGet("VAULTWARDEN_SSO_CLIENT_ID"
   await setEnv("VAULTWARDEN_OAUTH_CLIENT_ID", envGet("VAULTWARDEN_SSO_CLIENT_ID"));
   await setEnv("VAULTWARDEN_OAUTH_CLIENT_SECRET", envGet("VAULTWARDEN_SSO_CLIENT_SECRET"));
 }
-// Vaultwarden wants the e-mail address marked as verified, and a refresh token.
+// Vaultwarden wants a refresh token. It signs in only people whose e-mail address Authentik calls
+// verified, and gives such a person the vault it already has for that address: Authentik says so
+// per person, from the account, never for everyone.
 const mappings = join(dirname(import.meta.path), "sign-in-mappings.json");
 const made = Bun.spawnSync(
-  ["bun", makeClient, "vaultwarden", `--redirect-path=${CALLBACK}`, "--name=Vaultwarden", `--mappings=${mappings}`],
+  [
+    "bun",
+    makeClient,
+    "vaultwarden",
+    `--redirect-path=${CALLBACK}`,
+    "--name=Vaultwarden",
+    `--mappings=${mappings}`,
+    "--verified-email",
+  ],
   { stdout: "inherit", stderr: "inherit", env: { ...process.env } },
 );
 if (made.exitCode !== 0) fail("Authentik could not make the sign-in for Vaultwarden.");

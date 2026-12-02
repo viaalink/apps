@@ -139,6 +139,15 @@ if (said.includes("VIA switched-on")) ts("✓ SAML sign-in switched on.");
 const addressSet = said.find((l) => l.startsWith("VIA address "));
 if (addressSet) ts(`✓ Zammad now knows itself as ${addressSet.slice("VIA address ".length)}.`);
 for (const line of said) if (line.startsWith("VIA was ")) ts(`    ${line.slice("VIA was ".length)}`);
+// Zammad decides once, when it starts, whether its session cookie is for https only. After a
+// change between http and https it is restarted: otherwise a browser on the http address gets a
+// cookie it may not send back, and every sign-in ends at the login page again.
+const was = said.find((l) => l.startsWith("VIA was own address: "))?.slice("VIA was own address: ".length) ?? "";
+if (was && was.split("://")[0] !== address.protocol.replace(":", "")) {
+  const restarted = Bun.spawnSync(["docker", "restart", rails], { stdout: "pipe", stderr: "pipe" });
+  if (restarted.exitCode !== 0) fail(`could not restart ${rails}: ${restarted.stderr.toString().trim()}`);
+  ts(`↻ ${rails} restarted: its address changed between http and https.`);
+}
 if (said.length === 1) ts("✓ Sign-in through Authentik is already connected.");
 
 /** Where Zammad's web process sends a sign-in right now, asked the way a browser starts one. */

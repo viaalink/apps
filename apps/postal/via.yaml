@@ -4,7 +4,6 @@ network:
     postal:
       name: Postal
       dial: "127.0.0.1:${{ env.POSTAL_PORT }}"
-      host: "${{ macro.hostname('env:POSTAL_URL') }}"
       # authPolicy: users
       # authBypassPaths: ["/auth/oidc", "/auth/oidc/callback", "/login", "/login/*", "/api/v1/*"]
       rawRoutes:
@@ -19,10 +18,16 @@ network:
                 request:
                   set:
                     X-Forwarded-Proto: ["https"]
-                    X-Forwarded-Host: ["{http.request.host}"]
+                    X-Forwarded-Host: ["{http.request.hostport}"]
                     X-Forwarded-Port: ["443"]
-                    Host: ["{http.request.host}"]
+                    Host: ["{http.request.hostport}"]
           terminal: true
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # Applications send mail through the HTTP API, with a mail server's own key.
+      login:
+        open:
+          - /api/v1/*
       public: true
       subdomain: postal
       env:

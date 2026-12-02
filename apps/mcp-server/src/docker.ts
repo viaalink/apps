@@ -14,6 +14,10 @@ export interface ContainerInfo {
   status: string;
   health: string;
   image: string;
+  /** What the container's labels say it is (via.service, or <family>.service on an older container); "" without one. */
+  service: string;
+  role: string;
+  tier: string;
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -28,7 +32,22 @@ function healthOf(status: string): string {
   return /\((healthy|unhealthy|health: starting)\)/.exec(status)?.[1]?.replace("health: ", "") ?? "";
 }
 
-/** Which containers are this project's: on the network its apps share, and named with its container prefix. */
+/**
+ * What a container's labels call it: `via.<key>`, else a label of another family with the same
+ * last part (`<family>.<key>`), which containers made before the apps got their present labels
+ * carry. Labels with more parts (Docker Compose's own, an image's) are not names of an app.
+ */
+function label(labels: Record<string, string> | undefined, key: string): string {
+  if (!labels) return "";
+  if (labels[`via.${key}`]) return labels[`via.${key}`] as string;
+  const other = Object.keys(labels).find((name) => new RegExp(`^[a-z0-9-]+\\.${key}$`).test(name));
+  return other ? (labels[other] as string) : "";
+}
+
+/**
+ * Which containers are this project's: the ones named with its container prefix, wherever
+ * they are attached. A project without a prefix has only the network its apps share to go by.
+ */
 export interface ProjectScope {
   prefix: string;
   network: string;
@@ -43,26 +62,33 @@ export async function listContainers(base: string, scope: ProjectScope, fetcher:
     State?: string;
     Status?: string;
     Image?: string;
+    Labels?: Record<string, string>;
     NetworkSettings?: { Networks?: Record<string, unknown> };
   }[];
   return rows
-    .filter((row) => !scope.network || scope.network in (row.NetworkSettings?.Networks ?? {}))
+    .filter((row) => scope.prefix || !scope.network || scope.network in (row.NetworkSettings?.Networks ?? {}))
     .map((row) => ({
       name: (row.Names?.[0] ?? "").replace(/^\//, ""),
       state: row.State ?? "unknown",
       status: row.Status ?? "",
       health: healthOf(row.Status ?? ""),
       image: row.Image ?? "",
+      service: label(row.Labels, "service"),
+      role: label(row.Labels, "role"),
+      tier: label(row.Labels, "tier"),
     }))
     .filter((c) => c.name && (!scope.prefix || c.name.startsWith(scope.prefix)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The containers of one app: `<prefix><app>` and `<prefix><app>-<role>`; the first is the main one. */
+/**
+ * The containers of one app: `<prefix><app>` and `<prefix><app>-<role>`, and any container whose
+ * label names the app; the first is the main one.
+ */
 export function containersOf(all: ContainerInfo[], prefix: string, service: string): ContainerInfo[] {
   const main = `${prefix}${service}`;
   return all
-    .filter((c) => c.name === main || c.name.startsWith(`${main}-`))
+    .filter((c) => c.name === main || c.name.startsWith(`${main}-`) || c.service === service)
     .sort((a, b) => Number(b.name === main) - Number(a.name === main));
 }
 

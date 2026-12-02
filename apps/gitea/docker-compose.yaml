@@ -8,25 +8,35 @@ services:
     - TZ=${TIMEZONE:-UTC}
     - USER_UID=1000
     - USER_GID=1000
-    # Public registry (OCI) + Git host. Auth via Authentik OIDC; container
-    # registry is on by default. Self-registration off — accounts come from
-    # Authentik (auto-registered on first OIDC login).
-    - GITEA__server__ROOT_URL=${GITEA_ROOT_URL:-http://localhost:${GITEA_PORT}/}
+    # Git host with a package registry. Nobody registers by themselves; with Authentik in the
+    # project a person gets an account at the first sign-in through it.
+    - GITEA__server__ROOT_URL=${GITEA_ROOT_URL:-${GITEA_URL:-http://localhost:${GITEA_PORT}}/}
     - GITEA__server__DOMAIN=${GITEA_DOMAIN:-localhost}
     - GITEA__server__HTTP_PORT=3000
+    # A visitor of the address gets the login page, not a welcome page.
+    - GITEA__server__LANDING_PAGE=login
     - GITEA__server__SSH_DOMAIN=${GITEA_DOMAIN:-localhost}
     - GITEA__security__INSTALL_LOCK=true
     - GITEA__database__DB_TYPE=sqlite3
     - GITEA__service__DISABLE_REGISTRATION=true
     - GITEA__service__ALLOW_ONLY_EXTERNAL_REGISTRATION=true
+    - GITEA__service__REQUIRE_SIGNIN_VIEW=${GITEA_REQUIRE_SIGNIN_VIEW}
     - GITEA__openid__ENABLE_OPENID_SIGNIN=false
     - GITEA__oauth2_client__ENABLE_AUTO_REGISTRATION=true
-    - GITEA__oauth2_client__ACCOUNT_LINKING=auto
+    # Somebody who signs in through Authentik with the address or name of an account Gitea
+    # already has gets that account only after giving its Gitea password once ("login"). Gitea
+    # does not ask whether Authentik calls the address verified, so "auto" would hand the account
+    # to anyone whose account in Authentik carries that address.
+    - GITEA__oauth2_client__ACCOUNT_LINKING=login
     - GITEA__oauth2_client__USERNAME=email
     volumes:
     - gitea-data:/data
+    # Without a published address Authentik is reached as authentik.localhost: the browser
+    # resolves that to this machine, the container through this entry.
+    extra_hosts:
+    - authentik.localhost:host-gateway
     ports:
-    - ${GITEA_PORT}:3000
+    - ${GITEA_BIND:-127.0.0.1}:${GITEA_PORT}:3000
     networks:
     - apps
     healthcheck:

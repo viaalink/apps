@@ -1,0 +1,4 @@
+# This app is never behind a sign-in a project puts in front of its apps (network.caddy.login in
+# the project's via.yaml). The project's file says so itself: network.services.mcp-server.login: false.
+login: false
+why: "AI clients connect to it directly and sign in through Authentik themselves."

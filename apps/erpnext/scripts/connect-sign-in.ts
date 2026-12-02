@@ -30,7 +30,17 @@ const makeClient = authentikScript("oidc-client.ts", "ERPNext");
 if (!makeClient) process.exit(0);
 
 const made = Bun.spawnSync(
-  ["bun", makeClient, "erpnext", `--redirect-path=${CALLBACK}`, "--name=ERPNext", "--sub-mode=user_username"],
+  // ERPNext gives a person who signs in the account it already has for their e-mail address, and
+  // does not ask whether the address is verified: Authentik hands it only verified addresses.
+  [
+    "bun",
+    makeClient,
+    "erpnext",
+    `--redirect-path=${CALLBACK}`,
+    "--name=ERPNext",
+    "--sub-mode=user_username",
+    "--verified-email-only",
+  ],
   {
     stdout: "inherit",
     stderr: "inherit",

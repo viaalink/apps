@@ -9,10 +9,24 @@ import { containerLogs, containersOf, dockerBase, listContainers, plainLogs } fr
 const onApps = { NetworkSettings: { Networks: { apps: {} } } };
 const rows = [
   { Names: ["/p-redmine-postgres"], State: "running", Status: "Up 2 hours (healthy)", Image: "postgres:15", ...onApps },
-  { Names: ["/p-redmine"], State: "running", Status: "Up 2 hours (unhealthy)", Image: "redmine:6", ...onApps },
+  {
+    Names: ["/p-redmine"],
+    State: "running",
+    Status: "Up 2 hours (unhealthy)",
+    Image: "redmine:6",
+    Labels: { "older.service": "redmine", "older.role": "main", "com.docker.compose.service": "web" },
+    ...onApps,
+  },
   { Names: ["/p-redminer"], State: "exited", Status: "Exited (1) 3 minutes ago", Image: "x:1", ...onApps },
   { Names: ["/other-app"], State: "running", Status: "Up 1 minute", Image: "y:1", ...onApps },
   { Names: ["/p-elsewhere"], State: "running", Status: "Up 1 minute", Image: "z:1" },
+  {
+    Names: ["/p-cadvisor"],
+    State: "running",
+    Status: "Up 1 minute",
+    Image: "c:1",
+    Labels: { "via.service": "prometheus", "via.role": "exporter", "via.tier": "tier2", "older.service": "monitoring" },
+  },
 ];
 const scope = { prefix: "p-", network: "apps" };
 const answering = (body: unknown, status = 200) => async (): Promise<Response> =>
@@ -23,11 +37,20 @@ describe("containers of the project", () => {
     expect(dockerBase("tcp://proxy:2375/")).toBe("http://proxy:2375");
   });
 
-  test("only containers on the project's network, with its prefix, are listed", async () => {
+  test("with a prefix, the containers named with it are the project's, on whatever network", async () => {
     const all = await listContainers("http://proxy:2375", scope, answering(rows));
-    expect(all.map((c) => c.name)).toEqual(["p-redmine", "p-redmine-postgres", "p-redminer"]);
+    expect(all.map((c) => c.name)).toEqual(["p-cadvisor", "p-elsewhere", "p-redmine", "p-redmine-postgres", "p-redminer"]);
     expect(all.find((c) => c.name === "p-redmine")?.health).toBe("unhealthy");
     expect(all.find((c) => c.name === "p-redminer")?.health).toBe("");
+  });
+
+  test("labels of either family are read; a container without labels has none and is still found", async () => {
+    const all = await listContainers("http://proxy:2375", scope, answering(rows));
+    expect(all.find((c) => c.name === "p-redmine")).toMatchObject({ service: "redmine", role: "main", tier: "" });
+    expect(all.find((c) => c.name === "p-cadvisor")).toMatchObject({ service: "prometheus", role: "exporter", tier: "tier2" });
+    expect(all.find((c) => c.name === "p-redmine-postgres")).toMatchObject({ service: "", state: "running" });
+    // A container the app's label names belongs to the app, whatever its name.
+    expect(containersOf(all, "p-", "prometheus").map((c) => c.name)).toEqual(["p-cadvisor"]);
   });
 
   test("an app's containers are its own and its roles, the main one first", async () => {

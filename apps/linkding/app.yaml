@@ -2,7 +2,7 @@
 spec: 1
 id: linkding
 name: linkding
-summary: "Bookmark manager with tags, search, archiving and browser extensions. One admin account, made at the first start."
+summary: "Bookmark manager with tags, search, archiving and browser extensions. One admin account, made at the first start. Connects its sign-in to Authentik when that runs in the project."
 category: productivity
 license: MIT
 upstream:
@@ -10,7 +10,12 @@ upstream:
   url: https://linkding.link
 data:
   - data
+prepare:
+  - name: Connect sign-in to Authentik when it runs in this project
+    run: bun "${VIA_APP_DIR:-packages/linkding}/scripts/connect-sign-in.ts"
 setup:
   - name: Wait until linkding answers
     waitFor: "http://127.0.0.1:${{ env.LINKDING_PORT }}/health"
     timeoutMs: 300000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/linkding}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/linkding}/../authentik/scripts/proxy-client.ts" linkding --if-asked; fi

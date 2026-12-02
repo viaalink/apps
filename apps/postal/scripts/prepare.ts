@@ -66,11 +66,16 @@ if (makeClient && !authentikIsHttps) {
 // The client is made either way, so it is ready the moment Authentik gets its address.
 const connect = Boolean(makeClient);
 if (makeClient) {
-  const made = Bun.spawnSync(["bun", makeClient, "postal", `--redirect-path=${CALLBACK}`, "--name=Postal"], {
-    stdout: "inherit",
-    stderr: "inherit",
-    env: { ...process.env },
-  });
+  // Postal gives a person who signs in the account it already has for their e-mail address, and
+  // does not ask whether the address is verified: Authentik hands it only verified addresses.
+  const made = Bun.spawnSync(
+    ["bun", makeClient, "postal", `--redirect-path=${CALLBACK}`, "--name=Postal", "--verified-email-only"],
+    {
+      stdout: "inherit",
+      stderr: "inherit",
+      env: { ...process.env },
+    },
+  );
   if (made.exitCode !== 0) {
     console.error("[postal] ERROR: Authentik could not make the sign-in for Postal.");
     process.exit(1);

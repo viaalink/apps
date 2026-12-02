@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     mem_limit: 384m
     ports:
-      - ${ESPOCRM_PORT}:80
+      - ${ESPOCRM_BIND:-127.0.0.1}:${ESPOCRM_PORT}:80
     environment:
       ESPOCRM_DATABASE_HOST: ${CONTAINER_PREFIX:-}espocrm-mariadb
       ESPOCRM_DATABASE_NAME: ${ESPOCRM_MARIADB_DATABASE}

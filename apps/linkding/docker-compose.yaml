@@ -12,6 +12,16 @@ services:
       LD_SUPERUSER_PASSWORD: ${LINKDING_ADMIN_PASSWORD}
       # The address the browser uses, so forms are accepted behind the published address too.
       LD_CSRF_TRUSTED_ORIGINS: ${LINKDING_URL:-http://localhost:${LINKDING_PORT}}
+      # Sign-in through Authentik, turned on by the prepare step when Authentik runs in the project.
+      # The browser goes to Authentik's address; linkding itself asks Authentik's container.
+      LD_ENABLE_OIDC: ${LINKDING_OIDC_ENABLED:-}
+      OIDC_RP_CLIENT_ID: ${LINKDING_OAUTH_CLIENT_ID:-}
+      OIDC_RP_CLIENT_SECRET: ${LINKDING_OAUTH_CLIENT_SECRET:-}
+      OIDC_OP_AUTHORIZATION_ENDPOINT: ${AUTHENTIK_URL:-${AUTHENTIK_LOCAL_URL:-}}/application/o/authorize/
+      OIDC_OP_TOKEN_ENDPOINT: http://${CONTAINER_PREFIX:-}authentik:9000/application/o/token/
+      OIDC_OP_USER_ENDPOINT: http://${CONTAINER_PREFIX:-}authentik:9000/application/o/userinfo/
+      OIDC_OP_JWKS_ENDPOINT: http://${CONTAINER_PREFIX:-}authentik:9000/application/o/linkding/jwks/
+      OIDC_USERNAME_CLAIM: preferred_username
     volumes:
     - linkding-data:/etc/linkding/data
     ports:

@@ -3,7 +3,11 @@
 # This patches that module to allow OmniAuth/SAML callbacks
 #
 # Also forces HTTPS for all redirects when behind a reverse proxy
-# because Zammad's nginx overwrites X-Forwarded-Proto with $scheme (http)
+# because Zammad's nginx overwrites X-Forwarded-Proto with $scheme (http).
+# Only behind a published address (ZAMMAD_FORCE_HTTPS=true, which the compose file
+# sets when ZAMMAD_URL is there): on a plain http address the browser would be sent to
+# an https address nobody answers at after a sign-in through Authentik.
+FORCE_HTTPS = ENV['ZAMMAD_FORCE_HTTPS'] == 'true'
 
 Rails.logger.info "=== Loading OmniAuth CSRF fix ==="
 
@@ -25,8 +29,10 @@ class ForceHttpsScheme
 end
 
 # Insert middleware at the beginning of the stack
-Rails.application.config.middleware.insert_before 0, ForceHttpsScheme
-Rails.logger.info "=== ForceHttpsScheme middleware inserted ==="
+if FORCE_HTTPS
+  Rails.application.config.middleware.insert_before 0, ForceHttpsScheme
+  Rails.logger.info "=== ForceHttpsScheme middleware inserted ==="
+end
 
 # Allow both GET and POST for OmniAuth request phase
 OmniAuth.config.allowed_request_methods = [:get, :post]
@@ -81,7 +87,8 @@ Rails.logger.info "=== OmniAuth CSRF fix registered ==="
 # so we MUST ignore it and always use https
 OmniAuth.config.full_host = lambda do |env|
   host = env['HTTP_X_FORWARDED_HOST'] || env['HTTP_HOST'] || Setting.get('fqdn')
-  "https://#{host}"  # Always HTTPS - nginx overwrites X-Forwarded-Proto
+  # Published: always HTTPS (nginx overwrites X-Forwarded-Proto). Else the request's own scheme.
+  "#{FORCE_HTTPS ? 'https' : (env['rack.url_scheme'] || 'http')}://#{host}"
 end
 
 Rails.logger.info "=== OmniAuth full_host configured for HTTPS ==="
@@ -91,12 +98,14 @@ Rails.logger.info "=== OmniAuth full_host configured for HTTPS ==="
 Rails.application.config.after_initialize do
   Rails.logger.info "=== Forcing HTTPS for all URL helpers ==="
 
-  # Set default URL options to use HTTPS
-  Rails.application.routes.default_url_options[:protocol] = 'https'
+  if FORCE_HTTPS
+    # Set default URL options to use HTTPS
+    Rails.application.routes.default_url_options[:protocol] = 'https'
 
-  # Also set for ActionMailer if used
-  if defined?(ActionMailer::Base)
-    ActionMailer::Base.default_url_options[:protocol] = 'https'
+    # Also set for ActionMailer if used
+    if defined?(ActionMailer::Base)
+      ActionMailer::Base.default_url_options[:protocol] = 'https'
+    end
   end
 
   Rails.logger.info "=== HTTPS default URL options configured ==="

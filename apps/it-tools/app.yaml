@@ -12,3 +12,5 @@ setup:
   - name: Wait until IT-Tools answers
     waitFor: "http://127.0.0.1:${{ env.IT_TOOLS_PORT }}/"
     timeoutMs: 300000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/it-tools}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/it-tools}/../authentik/scripts/proxy-client.ts" it-tools --if-asked; fi

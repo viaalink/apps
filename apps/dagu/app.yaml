@@ -2,7 +2,7 @@
 spec: 1
 id: dagu
 name: Dagu
-summary: "Workflow engine with a web UI: scheduled jobs and pipelines written as YAML files. One admin account, made at the first start."
+summary: "Workflow engine with a web UI: scheduled jobs and pipelines written as YAML files. One admin account, made at the first start. Sign-in through an identity provider needs a Dagu licence."
 category: automation
 license: GPL-3.0-or-later
 upstream:
@@ -14,3 +14,5 @@ setup:
   - name: Wait until Dagu answers
     waitFor: "http://127.0.0.1:${{ env.DAGU_PORT }}/api/v1/health"
     timeoutMs: 300000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/dagu}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/dagu}/../authentik/scripts/proxy-client.ts" dagu --if-asked; fi

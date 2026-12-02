@@ -11,6 +11,19 @@ network:
         Expires: ["0"]
       # authPolicy: users
       # authBypassPaths: ["/auth/saml", "/auth/saml/callback", "/auth/openid_connect", "/auth/openid_connect/callback", "/api/v1/integration/*"]
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # Other programs use the API with a token; the chat and the form on a website, and the public
+      # help pages, are for customers without an account. The last path is where Authentik sends the
+      # browser back with its signed answer when someone signs in to Zammad through it: Zammad checks
+      # the signature. The agents' pages sit behind the sign-in.
+      login:
+        open:
+          - /api/*
+          - /ws
+          - /assets/*
+          - /help/*
+          - /auth/saml/callback
       public: true
       subdomain: zammad
       env:

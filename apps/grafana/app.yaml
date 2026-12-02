@@ -29,3 +29,5 @@ setup:
     timeoutMs: 600000
   - name: Have Grafana read its data sources again
     run: bun "${VIA_APP_DIR:-packages/grafana}/scripts/reload.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/grafana}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/grafana}/../authentik/scripts/proxy-client.ts" grafana --if-asked; fi

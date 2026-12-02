@@ -1,0 +1,12 @@
+version: 1
+network:
+  services:
+    gitea:
+      name: Gitea
+      dial: "127.0.0.1:${{ env.GITEA_PORT }}"
+      host: "${{ macro.hostname('env:GITEA_URL') }}"
+      public: true
+      subdomain: gitea
+      env:
+        GITEA_URL: "${{ macro.exposedOrigin() }}"
+      priority: 150

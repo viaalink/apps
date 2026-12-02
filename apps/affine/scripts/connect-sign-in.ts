@@ -2,10 +2,12 @@
 /**
  * Package: affine
  * Purpose: connect AFFiNE to Authentik, without a person. It has Authentik
- *          make the sign-in client (id and secret land in .env), with an
- *          e-mail scope that marks addresses as verified, which AFFiNE
- *          insists on, and stores client and issuer in AFFiNE's own settings
- *          table. AFFiNE reads those when it starts, so it is restarted when
+ *          make the sign-in client (id and secret land in .env) and stores
+ *          client and issuer in AFFiNE's own settings table. AFFiNE signs in
+ *          only people whose e-mail address Authentik calls verified, and
+ *          gives such a person the account it already has for that address:
+ *          Authentik says so per person, from the account (see
+ *          user-email-verified.ts of the Authentik package), never for everyone. AFFiNE reads those when it starts, so it is restarted when
  *          something changed. With no Authentik in the project, or with
  *          Authentik not running, nothing changes. Safe to repeat.
  * Usage:   bun packages/affine/scripts/connect-sign-in.ts
@@ -15,7 +17,6 @@
  *
  * @module
  */
-import { dirname, join } from "node:path";
 import { sql } from "./_database.ts";
 import { authentikScript, envGet, fromEnvFile, ts } from "./_setup-env.ts";
 
@@ -30,9 +31,8 @@ function fail(message: string): never {
 
 const makeClient = authentikScript("oidc-client.ts", "AFFiNE");
 if (!makeClient) process.exit(0);
-const mappings = join(dirname(import.meta.path), "sign-in-mappings.json");
 const made = Bun.spawnSync(
-  ["bun", makeClient, "affine", `--redirect-path=${CALLBACK}`, "--name=AFFiNE", `--mappings=${mappings}`],
+  ["bun", makeClient, "affine", `--redirect-path=${CALLBACK}`, "--name=AFFiNE", "--verified-email"],
   {
     stdout: "inherit",
     stderr: "inherit",

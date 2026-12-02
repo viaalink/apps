@@ -23,6 +23,15 @@ network:
                     X-Forwarded-Port: ["443"]
                     Host: ["{http.request.host}"]
           terminal: true
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # The desktop and phone apps, bots and integrations talk to the API (its websocket included) and
+      # to plugins with a Mattermost token; other services post to an incoming webhook by its secret address.
+      login:
+        open:
+          - /api/*
+          - /plugins/*
+          - /hooks/*
       public: true
       subdomain: mattermost
       env:

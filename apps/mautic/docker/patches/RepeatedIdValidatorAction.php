@@ -63,26 +63,112 @@ class RepeatedIdValidatorAction extends AbstractAssertionAction
             throw new LightSamlContextException($context, $message);
         }
 
-        if ($this->idStore->has($context->getAssertion()->getIssuer()->getValue(), $context->getAssertion()->getId())) {
-            $message = sprintf(
-                "Repeated assertion id '%s' of issuer '%s'",
-                $context->getAssertion()->getId(),
-                $context->getAssertion()->getIssuer()->getValue()
-            );
-            $this->logger->error($message, LogHelper::getActionErrorContext($context, $this, [
-                'id' => $context->getAssertion()->getId(),
-                'issuer' => $context->getAssertion()->getIssuer()->getValue(),
-            ]));
-            // Double-POST race condition fix: warn instead of throw
-            error_log("SAML_DEBUG: " . $message . " (allowing due to double-POST race condition)");
-            return;
+        $issuer = $context->getAssertion()->getIssuer()->getValue();
+        $id = $context->getAssertion()->getId();
+
+        // The one change to this file. Authentik's page posts its answer twice, a few
+        // milliseconds apart, and the browser shows what the second post gets. Unchanged,
+        // both posts find the id unused and both store it: the second fails on the
+        // database's unique key and the person gets an error page while the first, which the
+        // browser dropped, signed them in. Here one post at a time looks the id up and stores
+        // it, and the second is let in when it is the same post again: the same answer, from
+        // the same address and browser, within ten seconds. Any other repeat is refused, as
+        // the rule above this class asks.
+        $seen = $this->openSeen($issuer, $id);
+        try {
+            if ($this->idStore->has($issuer, $id)) {
+                if ($seen && $this->isSamePostAgain($seen, $context)) {
+                    $this->logger->info(
+                        sprintf("Assertion id '%s' of issuer '%s' posted twice by one browser", $id, $issuer),
+                        LogHelper::getActionContext($context, $this)
+                    );
+
+                    return;
+                }
+                $message = sprintf("Repeated assertion id '%s' of issuer '%s'", $id, $issuer);
+                $this->logger->error($message, LogHelper::getActionErrorContext($context, $this, [
+                    'id' => $id,
+                    'issuer' => $issuer,
+                ]));
+                throw new LightSamlContextException($context, $message);
+            }
+
+            $this->idStore->set($issuer, $id, $this->getIdExpiryTime($context));
+            if ($seen) {
+                ftruncate($seen, 0);
+                rewind($seen);
+                fwrite($seen, time().' '.$this->postMark($context));
+                fflush($seen);
+            }
+        } finally {
+            if ($seen) {
+                flock($seen, LOCK_UN);
+                fclose($seen);
+            }
+        }
+    }
+
+    /** How long after an answer was used the same post may come once more, in seconds. */
+    private const SAME_POST_SECONDS = 10;
+
+    /**
+     * A file for this answer, held by one request at a time. Null when it cannot be had:
+     * then every repeat is refused.
+     *
+     * @return resource|null
+     */
+    private function openSeen(string $issuer, string $id)
+    {
+        $dir = sys_get_temp_dir().'/saml-answers-seen';
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return null;
+        }
+        // Answers of earlier sign-ins are of no use any more.
+        foreach (glob($dir.'/*') ?: [] as $old) {
+            if (@filemtime($old) < time() - 600) {
+                @unlink($old);
+            }
+        }
+        $file = @fopen($dir.'/'.hash('sha256', $issuer.'|'.$id), 'c+');
+        if (!$file) {
+            return null;
+        }
+        if (!flock($file, LOCK_EX)) {
+            fclose($file);
+
+            return null;
         }
 
-        $this->idStore->set(
-            $context->getAssertion()->getIssuer()->getValue(),
-            $context->getAssertion()->getId(),
-            $this->getIdExpiryTime($context)
-        );
+        return $file;
+    }
+
+    /**
+     * True when this post is the one that used the answer, come again within seconds.
+     *
+     * @param resource $seen
+     */
+    private function isSamePostAgain($seen, AssertionContext $context): bool
+    {
+        rewind($seen);
+        $parts = explode(' ', (string) stream_get_contents($seen), 2);
+        if (2 !== count($parts) || !ctype_digit($parts[0])) {
+            return false;
+        }
+
+        return time() - (int) $parts[0] <= self::SAME_POST_SECONDS
+            && hash_equals($parts[1], $this->postMark($context));
+    }
+
+    /** What tells one post from another: who sent it, with which browser, and the answer itself. */
+    private function postMark(AssertionContext $context): string
+    {
+        $request = $context->getProfileContext()->getHttpRequest();
+
+        return hash('sha256', implode('|', [
+            (string) $request->getClientIp(),
+            (string) $request->headers->get('User-Agent'),
+            hash('sha256', (string) $request->request->get('SAMLResponse')),
+        ]));
     }
 
     /**

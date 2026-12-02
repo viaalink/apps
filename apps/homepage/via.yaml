@@ -11,6 +11,4 @@ network:
       subdomain: homepage
       env:
         HOMEPAGE_URL: "${{ macro.exposedOrigin() }}"
-        # Homepage refuses host names it was not told about.
-        HOMEPAGE_PUBLIC_HOST: "${{ macro.hostname('env:HOMEPAGE_URL') }}"
       priority: 150

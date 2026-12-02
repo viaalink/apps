@@ -20,3 +20,5 @@ setup:
     timeoutMs: 900000
   - name: Give the administrator the password from .env
     run: bun "${VIA_APP_DIR:-packages/openproject}/scripts/setup.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/openproject}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/openproject}/../authentik/scripts/proxy-client.ts" openproject --if-asked; fi

@@ -17,3 +17,5 @@ setup:
   - name: Wait until Authentik answers
     waitFor: "http://127.0.0.1:${{ env.AUTHENTIK_PORT }}/-/health/ready/"
     timeoutMs: 300000
+  - name: Mark the first administrator's e-mail address as verified (it is the one from .env)
+    run: bun "${VIA_APP_DIR:-packages/authentik}/scripts/user-email-verified.ts" akadmin yes --if-unset --wait

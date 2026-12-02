@@ -3,7 +3,7 @@
  * Purpose: the few helpers the setup scripts of this package need, kept inside
  *          the package so it works as a `via app` package on its own (no
  *          imports from the project it is installed in).
- * Used by: setup.ts
+ * Used by: setup.ts, wait-ready.ts, connect-sign-in.ts
  *
  * @module
  */
@@ -109,6 +109,31 @@ export function authentikScript(script: string, app: string): string | null {
     return null;
   }
   return path;
+}
+
+/** The address Mautic knows itself by: its published one, else this machine and its port. */
+export function mauticAddress(): string {
+  const published = envGet("MAUTIC_URL").replace(/\/+$/, "");
+  return /^https?:\/\//.test(published) ? published : `http://localhost:${envGet("MAUTIC_PORT")}`;
+}
+
+/**
+ * Ask Mautic on its local port the way the proxy in front of it does: the request names the
+ * address Mautic knows itself by as its host and says how the visitor reached the proxy. A
+ * Mautic on an https address sends a request that came in over plain http on to that address
+ * instead of answering it. Redirects are not followed: the answer is Mautic's own.
+ */
+export function askMautic(path: string, init: RequestInit = {}): Promise<Response> {
+  const site = new URL(mauticAddress());
+  return fetch(`http://127.0.0.1:${envGet("MAUTIC_PORT")}${path}`, {
+    ...init,
+    redirect: "manual",
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      host: site.host,
+      "x-forwarded-proto": site.protocol.replace(":", ""),
+    },
+  });
 }
 
 /** Log line with the package prefix. */

@@ -4,7 +4,7 @@ services:
     container_name: ${CONTAINER_PREFIX:-}openproject
     restart: unless-stopped
     ports:
-      - ${OPENPROJECT_PORT}:80
+      - ${OPENPROJECT_BIND:-127.0.0.1}:${OPENPROJECT_PORT}:80
     environment:
       # Its published address; without one, this machine. Both are written by the prepare step.
       OPENPROJECT_HOST__NAME: ${OPENPROJECT_HOST_NAME:-localhost:${OPENPROJECT_PORT}}

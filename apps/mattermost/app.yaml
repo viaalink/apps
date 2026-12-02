@@ -2,7 +2,7 @@
 spec: 1
 id: mattermost
 name: Mattermost
-summary: "Team chat with channels, threads and calls."
+summary: "Team chat with channels, threads and calls between two people."
 category: communication
 license: MIT
 upstream:
@@ -24,3 +24,5 @@ setup:
     timeoutMs: 600000
   - name: Make the first administrator, a default team and the access token
     run: bun "${VIA_APP_DIR:-packages/mattermost}/scripts/setup.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/mattermost}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/mattermost}/../authentik/scripts/proxy-client.ts" mattermost --if-asked; fi

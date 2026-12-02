@@ -13,8 +13,9 @@ services:
     # Alloy's own page has no login, so it listens on this machine only.
     - 127.0.0.1:${ALLOY_PORT}:12345
     volumes:
-    # Read-only: this is how Alloy finds the containers and reads their logs.
-    - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Read-only: this is how Alloy finds the containers and reads their logs. ALLOY_DOCKER_SOCKET
+    # names the socket on a machine where Docker keeps it somewhere else.
+    - ${ALLOY_DOCKER_SOCKET}:/var/run/docker.sock:ro
     # Written by the app's prepare step (scripts/ensure-config.ts).
     - ${VIA_APP_DATA_DIR}/config.alloy:/etc/alloy/config.alloy:ro
     - alloy-data:/var/lib/alloy/data

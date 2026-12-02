@@ -23,7 +23,7 @@
  *
  * @module
  */
-import { envGet, ts } from "./_setup-env.ts";
+import { envGet, mauticAddress, ts } from "./_setup-env.ts";
 
 const prefix = envGet("CONTAINER_PREFIX");
 const web = `${prefix}mautic`;
@@ -44,8 +44,7 @@ if (!port || !adminEmail || !adminPassword || !dbUser || !dbPassword || !dbName)
     "MAUTIC_PORT, MAUTIC_ADMIN_EMAIL, MAUTIC_ADMIN_PASSWORD, MAUTIC_MYSQL_USER, MAUTIC_MYSQL_PASSWORD and MAUTIC_MYSQL_DATABASE must be in .env",
   );
 }
-const published = envGet("MAUTIC_URL").replace(/\/+$/, "");
-const siteUrl = /^https?:\/\//.test(published) ? published : `http://localhost:${port}`;
+const siteUrl = mauticAddress();
 
 interface Ran {
   ok: boolean;

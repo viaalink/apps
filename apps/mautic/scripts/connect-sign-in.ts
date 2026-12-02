@@ -22,7 +22,7 @@
  * @module
  */
 import { join } from "node:path";
-import { authentikScript, envGet, fromEnvFile, ts } from "./_setup-env.ts";
+import { askMautic, authentikScript, envGet, fromEnvFile, mauticAddress, ts } from "./_setup-env.ts";
 
 const prefix = envGet("CONTAINER_PREFIX");
 const container = `${prefix}mautic`;
@@ -160,12 +160,17 @@ if (said.includes("VIA same")) {
   );
 }
 
-/** Where Mautic sends a sign-in right now, asked the way a browser starts one (Mautic first passes it on to itself, then answers with a page that posts the request). */
+/**
+ * Where Mautic sends a sign-in right now, asked the way a browser starts one (Mautic first
+ * passes it on to itself, then answers with a page that posts the request). `own` is the
+ * address Mautic names itself by in what it passes on.
+ */
 async function signInGoesTo(own: string): Promise<string> {
   let url = `${own}/s/saml/login`;
   let cookie = "";
   for (let hop = 0; hop < 5; hop++) {
-    const r = await fetch(url, { redirect: "manual", headers: cookie ? { cookie } : {} });
+    const at = new URL(url);
+    const r = await askMautic(at.pathname + at.search, { headers: cookie ? { cookie } : {} });
     const set = r.headers
       .getSetCookie()
       .map((line) => line.split(";")[0])
@@ -175,9 +180,7 @@ async function signInGoesTo(own: string): Promise<string> {
     if (!next) {
       // The last step is a page that posts the sign-in request to Authentik by itself.
       const action = /<form[^>]*method="post"[^>]*action="([^"]+)"/i.exec(await r.text())?.[1];
-      return action
-        ? action.replace(/&amp;/g, "&")
-        : `no sign-in request (HTTP ${r.status} at ${new URL(url).pathname})`;
+      return action ? action.replace(/&amp;/g, "&") : `no sign-in request (HTTP ${r.status} at ${at.pathname})`;
     }
     const target = new URL(next, url);
     if (target.origin !== new URL(own).origin) return target.toString();
@@ -194,7 +197,7 @@ if (port) {
   let goesTo = "";
   for (;;) {
     try {
-      goesTo = await signInGoesTo(`http://localhost:${port}`);
+      goesTo = await signInGoesTo(mauticAddress());
     } catch (error) {
       goesTo = `no answer (${(error as Error).message})`;
     }

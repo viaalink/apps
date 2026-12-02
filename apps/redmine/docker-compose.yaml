@@ -34,7 +34,7 @@ services:
     container_name: ${CONTAINER_PREFIX:-}redmine
     restart: unless-stopped
     ports:
-    - ${REDMINE_PORT}:3000
+    - ${REDMINE_BIND:-127.0.0.1}:${REDMINE_PORT}:3000
     environment:
       REDMINE_DB_POSTGRES: ${CONTAINER_PREFIX:-}redmine-postgres
       REDMINE_DB_PORT: '5432'

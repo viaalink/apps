@@ -6,6 +6,13 @@
  *              when the database has none;
  *            - replace the administrator's well-known first password
  *              (admin / admin) by the one in .env;
+ *            - close Redmine to visitors, together with that first
+ *              password: a new Redmine shows every public project and its
+ *              issues to anyone (and projects are public unless told
+ *              otherwise), and lets anyone ask for an account. From then
+ *              on every page needs a login and nobody registers by
+ *              themselves. Both are settings of Redmine (Administration >
+ *              Settings > Authentication); a later setup leaves them alone;
  *            - switch the REST API on and put a working API key in .env.
  *          Safe to run on every start: when the key works and the first
  *          password is gone, it changes nothing.
@@ -71,6 +78,11 @@ if admin.check_password?('admin')
   admin.must_change_passwd = false
   admin.save!
   puts 'VIA password-set ' + admin.login
+  # Still the first setup: nothing is readable without a login, nobody makes an account for themselves.
+  # People who sign in through Authentik get their account from the sign-in plugin's own setting.
+  Setting.login_required = '1'
+  Setting.self_registration = '0'
+  puts 'VIA closed-to-visitors'
 end
 mail = ENV['VIA_ADMIN_EMAIL'].to_s
 if !mail.empty? && admin.mail != mail
@@ -150,6 +162,10 @@ if (pendingPlugins) {
 if (said.includes("VIA default-data-loaded")) ts("  ✓ Default trackers, statuses and roles loaded.");
 const passwordSet = said.find((l) => l.startsWith("VIA password-set "));
 if (passwordSet) ts(`  ✓ First password of ${passwordSet.split(" ")[2]} replaced by REDMINE_ADMIN_PASSWORD from .env.`);
+if (said.includes("VIA closed-to-visitors"))
+  ts(
+    "  ✓ Closed to visitors: every page needs a login, nobody registers by themselves (Administration > Settings > Authentication).",
+  );
 if (said.includes("VIA email-set")) ts("  ✓ Administrator's address set.");
 
 const key =

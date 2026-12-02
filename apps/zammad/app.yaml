@@ -16,7 +16,9 @@ setup:
   - name: Wait until Zammad answers (the first start fills the database; this takes minutes)
     waitFor: "http://127.0.0.1:${{ env.ZAMMAD_PORT }}/api/v1/getting_started"
     timeoutMs: 900000
-  - name: Make the first administrator, close the first-run wizard, make the API token
+  - name: Make the first administrator, close the first-run wizard and self-registration, make the API token
     run: bun "${VIA_APP_DIR:-packages/zammad}/scripts/setup.ts"
   - name: Connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/zammad}/scripts/connect-sign-in.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/zammad}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/zammad}/../authentik/scripts/proxy-client.ts" zammad --if-asked; fi

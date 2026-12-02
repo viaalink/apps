@@ -20,10 +20,8 @@
  *
  * @module
  */
-import { dirname, join } from "node:path";
 import { authentikScript, envGet, fromEnvFile, ts } from "./_setup-env.ts";
 
-const appDir = process.env["VIA_APP_DIR"] ?? dirname(import.meta.dir);
 const prefix = envGet("CONTAINER_PREFIX");
 const container = envGet("REDMINE_CONTAINER_NAME") || `${prefix}redmine`;
 
@@ -41,7 +39,9 @@ const made = Bun.spawnSync(
     "redmine",
     "--redirect-path=/oauth2callback",
     "--name=Redmine",
-    `--mappings=${join(appDir, "scripts", "sign-in-mappings.json")}`,
+    // Redmine finds a person's account by e-mail address, and its sign-in plugin refuses an address
+    // Authentik does not call verified: Authentik says so per person, from the account.
+    "--verified-email",
   ],
   { stdout: "inherit", stderr: "inherit", env: { ...process.env } },
 );

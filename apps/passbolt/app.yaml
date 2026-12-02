@@ -1,0 +1,35 @@
+# App package (spec 1): what `via app` reads.
+spec: 1
+id: passbolt
+name: Passbolt
+summary: "Password manager for teams. No single sign-on; with Authentik, its group passbolt decides who has an account. Needs https and its browser extension. Back up three folders: db, gpg, jwt."
+category: security
+license: AGPL-3.0-or-later
+upstream:
+  repo: passbolt/passbolt_api
+  url: https://www.passbolt.com
+# All three belong in a backup, taken together: the database, the server's GPG key (made at
+# the first start; without it nobody can sign in) and the keys that sign the apps' sessions.
+data:
+  - db
+  - gpg
+  - jwt
+files:
+  # The accounts check Passbolt runs when Authentik is connected; put there by the prepare step at every start.
+  - to: accounts/sync.php
+  - to: accounts/round.sh
+prepare:
+  - name: Connect mail to Postal or Mailpit when one runs in this project
+    run: bun "${VIA_APP_DIR:-packages/passbolt}/scripts/connect-mail.ts"
+  - name: Let Authentik decide who has an account, when it runs in this project
+    run: bun "${VIA_APP_DIR:-packages/passbolt}/scripts/connect-accounts.ts"
+setup:
+  - name: Wait until Passbolt answers (the first start makes the server key and the tables; this takes a minute)
+    waitFor: "http://127.0.0.1:${{ env.PASSBOLT_PORT }}/healthcheck/status.json"
+    timeoutMs: 600000
+  - name: Check Passbolt and register the first administrator
+    run: bun "${VIA_APP_DIR:-packages/passbolt}/scripts/setup.ts"
+  - name: Bring the accounts in line with Authentik, when it is connected
+    run: bun "${VIA_APP_DIR:-packages/passbolt}/scripts/accounts.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/passbolt}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/passbolt}/../authentik/scripts/proxy-client.ts" passbolt --if-asked; fi

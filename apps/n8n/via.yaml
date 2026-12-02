@@ -11,6 +11,19 @@ network:
         Expires: ["0"]
       # authPolicy: users
       # authBypassPaths: ["/webhook/*", "/webhook-test/*", "/rest/oidc/login", "/rest/oidc/callback"]
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # Other services call a workflow at its webhook address, and people fill in a workflow's form
+      # without an account. n8n decides per workflow who may call it. The last path is where another
+      # service sends a person back after they connected an account to n8n; n8n answers it only for
+      # its own signed-in user.
+      login:
+        open:
+          - /webhook/*
+          - /webhook-test/*
+          - /form/*
+          - /form-test/*
+          - /rest/oauth2-credential/callback
       public: true
       # The name n8n is published under; the domain is the project's, else the relay's own.
       subdomain: n8n

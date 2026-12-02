@@ -47,8 +47,11 @@ services:
       AUTHENTIK_COOKIE__SAMESITE: none
       AUTHENTIK_CACHE__TIMEOUT_POLICIES: 60
     ports:
-    - ${AUTHENTIK_PORT}:9000
-    - ${AUTHENTIK_HTTPS_PORT}:9443
+    # Apps of the project that check a sign-in from inside their container reach Authentik through
+    # the machine's address for containers when it has no published address, so the default is every
+    # address of the machine. With a published address: AUTHENTIK_BIND=127.0.0.1.
+    - ${AUTHENTIK_BIND:-0.0.0.0}:${AUTHENTIK_PORT}:9000
+    - ${AUTHENTIK_BIND:-0.0.0.0}:${AUTHENTIK_HTTPS_PORT}:9443
     volumes:
     - authentik-media:/media
     - authentik-templates:/templates
@@ -84,6 +87,10 @@ services:
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_PG_PASS}
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      # The worker makes the first administrator (akadmin) at the first start, with this
+      # password and address. Without them that account gets no password at all.
+      AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD:-}
+      AUTHENTIK_BOOTSTRAP_EMAIL: ${AUTHENTIK_BOOTSTRAP_EMAIL}
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
     - authentik-media:/media

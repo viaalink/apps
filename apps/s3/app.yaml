@@ -19,3 +19,5 @@ prepare:
 setup:
   - name: Make the vault's bucket and key, and the policy for people who sign in
     run: bun "${VIA_APP_DIR:-packages/s3}/scripts/setup.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/s3}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/s3}/../authentik/scripts/proxy-client.ts" s3 --if-asked; fi

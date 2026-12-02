@@ -14,3 +14,5 @@ setup:
   - name: Wait until Firecrawl answers
     waitFor: "http://127.0.0.1:${{ env.FIRECRAWL_PORT }}/"
     timeoutMs: 600000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/firecrawl}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/firecrawl}/../authentik/scripts/proxy-client.ts" firecrawl --if-asked; fi

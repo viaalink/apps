@@ -7,6 +7,14 @@ network:
       host: "${{ macro.hostname('env:UMAMI_URL') }}"
       # No no-store headers here: /script.js and /api/send are called by every
       # visitor of the sites Umami counts, and may be cached.
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # The websites that are measured load the tracker script and send their page views here: every
+      # visitor of those sites does, without an account.
+      login:
+        open:
+          - /script.js
+          - /api/send
       public: true
       subdomain: umami
       env:

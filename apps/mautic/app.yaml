@@ -12,7 +12,8 @@ setup:
   - name: Install Mautic and make the first administrator (the first start takes minutes)
     run: bun "${VIA_APP_DIR:-packages/mautic}/scripts/setup.ts"
   - name: Wait until Mautic's login page answers
-    waitFor: "http://127.0.0.1:${{ env.MAUTIC_PORT }}/s/login"
-    timeoutMs: 600000
+    run: bun "${VIA_APP_DIR:-packages/mautic}/scripts/wait-ready.ts"
   - name: Connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/mautic}/scripts/connect-sign-in.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/mautic}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/mautic}/../authentik/scripts/proxy-client.ts" mautic --if-asked; fi

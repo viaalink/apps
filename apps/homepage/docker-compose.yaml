@@ -6,9 +6,20 @@ services:
     mem_limit: 512m
     environment:
       TZ: ${TIMEZONE:-UTC}
-      # Homepage answers only to the host names listed here: this machine, and the
-      # published host name once `via net apply` wrote it to .env.
-      HOMEPAGE_ALLOWED_HOSTS: localhost:${HOMEPAGE_PORT},127.0.0.1:${HOMEPAGE_PORT}${HOMEPAGE_PUBLIC_HOST:+,${HOMEPAGE_PUBLIC_HOST}}
+      # Where the app is published, written to .env by `via net apply`. Empty: this machine only.
+      HOMEPAGE_URL: ${HOMEPAGE_URL:-}
+      HOMEPAGE_LOCAL_PORT: ${HOMEPAGE_PORT}
+    # Homepage answers only to the host names it is told about: this machine, and the host of
+    # the published address (with its port, when the address has one). Start the app again
+    # after its address changed.
+    entrypoint:
+    - sh
+    - -c
+    - |
+      host="$${HOMEPAGE_URL#*://}"
+      host="$${host%%/*}"
+      export HOMEPAGE_ALLOWED_HOSTS="localhost:$${HOMEPAGE_LOCAL_PORT},127.0.0.1:$${HOMEPAGE_LOCAL_PORT}$${host:+,$$host}"
+      exec docker-entrypoint.sh node server.js
     volumes:
     # services.yaml, bookmarks.yaml, widgets.yaml and settings.yaml; Homepage writes
     # its examples there at the first start.

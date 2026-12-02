@@ -9,6 +9,12 @@ network:
         Cache-Control: ["no-store, no-cache, must-revalidate, proxy-revalidate"]
         Pragma: ["no-cache"]
         Expires: ["0"]
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # Applications send their traces to the public API, with a project's own key pair.
+      login:
+        open:
+          - /api/public/*
       public: true
       subdomain: langfuse
       env:

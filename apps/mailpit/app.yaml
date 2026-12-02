@@ -14,3 +14,5 @@ setup:
   - name: Wait until Mailpit answers
     waitFor: "http://127.0.0.1:${{ env.MAILPIT_PORT }}/readyz"
     timeoutMs: 300000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/mailpit}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/mailpit}/../authentik/scripts/proxy-client.ts" mailpit --if-asked; fi

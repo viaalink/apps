@@ -1,12 +1,12 @@
 FROM oven/bun:1.4.2-alpine
 
 # What the tools start: python3 for the Redmine ticket helper; for a mounted project folder
-# its recipes run with just, bash, jq and curl, and ask Docker through docker-cli.
+# its recipes run with just, bash, jq, curl and openssl, and ask Docker through docker-cli.
 # just comes from its release page at a fixed version, checked against its published checksum.
 ARG JUST_VERSION=1.40.0
 ARG JUST_SHA256_X86_64=181b91d0ceebe8a57723fb648ed2ce1a44d849438ce2e658339df4f8db5f1263
 ARG JUST_SHA256_AARCH64=d065d0df1a1f99529869fba8a5b3e0a25c1795b9007099b00dfabe29c7c1f7b6
-RUN apk add --no-cache docker-cli curl bash python3 py3-pip py3-yaml py3-psutil jq \
+RUN apk add --no-cache docker-cli curl bash python3 py3-pip py3-yaml py3-psutil jq openssl \
     && arch="$(apk --print-arch)" \
     && case "$arch" in \
          x86_64) sum="$JUST_SHA256_X86_64" ;; \

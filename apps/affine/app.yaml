@@ -13,6 +13,9 @@ data:
   - storage
   - redis
   - postgres
+files:
+  # Stands in for AFFINE_EXTRA_CA_FILE while that is not set; stays empty.
+  - to: extra-ca.pem
 setup:
   - name: Wait until AFFiNE answers
     waitFor: "http://127.0.0.1:${{ env.AFFINE_PORT }}/info"
@@ -21,3 +24,5 @@ setup:
     run: bun "${VIA_APP_DIR:-packages/affine}/scripts/setup.ts"
   - name: Connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/affine}/scripts/connect-sign-in.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/affine}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/affine}/../authentik/scripts/proxy-client.ts" affine --if-asked; fi

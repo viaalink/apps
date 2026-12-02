@@ -10,7 +10,16 @@
  *          secret; only its redirect addresses are brought up to date.
  * Usage:   bun packages/authentik/scripts/oidc-client.ts <app> --redirect-path=/path
  *              [--redirect-path=/other] [--name="Shown name"] [--url=https://app.example.com]
- *              [--sub-mode=user_id] [--mappings=<file.json>]
+ *              [--sub-mode=user_id] [--mappings=<file.json>] [--verified-email | --verified-email-only]
+ *          --verified-email: for an app that ties a sign-in to an account it already has by
+ *          e-mail address. The app is then told whether the address is verified from the
+ *          person's account in Authentik (the attribute email_verified, which
+ *          user-email-verified.ts sets; without it: not verified), in place of Authentik's
+ *          own e-mail mapping. An existing provider is brought to this on every run.
+ *          --verified-email-only: for an app that does the same but does not look at that
+ *          answer. Such an app gets a person's address only when the person's account in
+ *          Authentik calls it verified, and no address otherwise: it cannot match a person
+ *          nobody vouched for to an account it already has.
  *          The app's addresses come from .env: <APP>_URL (its published
  *          address, written by `via net apply`) and <APP>_PORT (local).
  * Called by: the setup step of an app that signs in through Authentik.
@@ -54,6 +63,26 @@ if (option("mappings")) {
     process.exit(1);
   }
 }
+// For an app that ties a sign-in to an existing account by e-mail address.
+const verifiedOnly = args.includes("--verified-email-only");
+const verifiedEmail = verifiedOnly || args.includes("--verified-email");
+/** The e-mail scope for such an app, from the person's own account. */
+const VERIFIED_EMAIL = verifiedOnly
+  ? {
+      // For an app that does not look at email_verified: no address at all unless it is verified.
+      name: "E-mail only when verified in the account",
+      description:
+        "E-mail scope for apps that tie a sign-in to an existing account by address without asking whether it is verified: the address is given only when the account's attribute email_verified is true",
+      expression:
+        'if request.user.attributes.get("email_verified", False) is True:\n    return {"email": request.user.email, "email_verified": True}\nreturn {}',
+    }
+  : {
+      name: "E-mail verified from the account",
+      description:
+        "E-mail scope for apps that tie a sign-in to an existing account by address: verified only when the account's attribute email_verified is true",
+      expression:
+        'return {\n    "email": request.user.email,\n    "email_verified": request.user.attributes.get("email_verified", False) is True,\n}',
+    };
 const container = `${envGet("CONTAINER_PREFIX")}authentik`;
 
 function fail(message: string): never {
@@ -138,6 +167,31 @@ have = [u.url for u in uris]
 added = [w for w in wanted if w not in have]
 provider.redirect_uris = uris + [RedirectURI(RedirectURIMatchingMode.STRICT, w) for w in added]
 provider.save()
+# An app that ties a sign-in to an existing account by e-mail address hears whether the address
+# is verified from the person's own account, never "yes" for everyone. That holds for a provider
+# made earlier, too: an e-mail mapping it has from before is taken off it here.
+email_scope = {"made": False, "replaced": [], "removed": []}
+if ${verifiedEmail ? "True" : "False"}:
+    from authentik.core.models import Provider
+    wanted_email = json.loads(${JSON.stringify(JSON.stringify(VERIFIED_EMAIL))})
+    verified, email_scope["made"] = ScopeMapping.objects.get_or_create(name=wanted_email["name"], defaults={"scope_name": "email", "description": wanted_email["description"], "expression": wanted_email["expression"]})
+    if verified.scope_name != "email" or verified.expression != wanted_email["expression"] or verified.description != wanted_email["description"]:
+        verified.scope_name = "email"
+        verified.expression = wanted_email["expression"]
+        verified.description = wanted_email["description"]
+        verified.save()
+        email_scope["made"] = True
+    before = list(ScopeMapping.objects.filter(pk__in=provider.property_mappings.values_list("pk", flat=True), scope_name="email").exclude(pk=verified.pk))
+    if before:
+        provider.property_mappings.remove(*before)
+    if before or not provider.property_mappings.filter(pk=verified.pk).exists():
+        provider.property_mappings.add(verified)
+        email_scope["replaced"] = [m.name for m in before] or ["(none)"]
+    for old in before:
+        # A mapping of an app's own that calls every address verified, once nothing uses it any more.
+        if old.managed is None and '"email_verified": True' in old.expression and not Provider.objects.filter(property_mappings=old).exists():
+            email_scope["removed"].append(old.name)
+            old.delete()
 # Who signs in is told by openid, email and profile: a scope no mapping of the client covers
 # yet gets Authentik's own. Authentik makes those three a little after its first start, so a
 # client made right then is completed here, also on a later run.
@@ -165,7 +219,7 @@ if application is None:
 elif application.provider_id != provider.pk:
     application.provider = provider
     application.save()
-print("VIA_JSON " + json.dumps({"made": made, "added": added, "client_id": provider.client_id, "client_secret": provider.client_secret, "signing_key": provider.signing_key_id is not None}))
+print("VIA_JSON " + json.dumps({"made": made, "added": added, "client_id": provider.client_id, "client_secret": provider.client_secret, "signing_key": provider.signing_key_id is not None, "email_scope": email_scope}))
 `;
 
 const run = Bun.spawnSync(["docker", "exec", "-i", container, "ak", "shell"], {
@@ -194,11 +248,18 @@ const result = JSON.parse(line.slice("VIA_JSON ".length)) as {
   client_id: string;
   client_secret: string;
   signing_key: boolean;
+  email_scope: { made: boolean; replaced: string[]; removed: string[] };
 };
 if (!result.client_id || !result.client_secret) fail("Authentik gave no client id or secret");
 
 ts(result.made ? `✓ Sign-in for ${app} made in Authentik.` : `✓ Sign-in for ${app} already in Authentik.`);
 for (const uri of result.added) ts(`  ✓ Redirect address added: ${uri}`);
+if (result.email_scope.replaced.length)
+  ts(
+    `  ✓ ${verifiedOnly ? "The app now gets a person's e-mail address only when their account calls it verified" : "The app now hears whether an e-mail address is verified from the person's account"} (attribute email_verified); it replaces: ${result.email_scope.replaced.join(", ")}`,
+  );
+for (const name of result.email_scope.removed)
+  ts(`  ✓ Removed the unused mapping "${name}", which called every address verified.`);
 if (!result.signing_key) ts("  ⚠ Authentik has no certificate to sign with; tokens are signed with the client secret.");
 let wrote = false;
 if (envGet(`${KEY}_OAUTH_CLIENT_ID`) !== result.client_id)

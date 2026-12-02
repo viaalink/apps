@@ -63,7 +63,7 @@ services:
     # host name here.
     - GF_SECURITY_CSRF_TRUSTED_ORIGINS=${GRAFANA_CSRF_TRUSTED_ORIGINS:-}
     ports:
-    - ${GRAFANA_PORT}:3000
+    - ${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT}:3000
     volumes:
     - grafana-data:/var/lib/grafana
     - ${VIA_APP_DATA_DIR}/provisioning:/etc/grafana/provisioning:ro

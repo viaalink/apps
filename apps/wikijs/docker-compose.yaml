@@ -29,7 +29,7 @@ services:
     container_name: ${CONTAINER_PREFIX:-}wikijs
     restart: unless-stopped
     ports:
-    - ${WIKIJS_PORT}:3000
+    - ${WIKIJS_BIND:-127.0.0.1}:${WIKIJS_PORT}:3000
     environment:
       DB_TYPE: postgres
       DB_HOST: ${CONTAINER_PREFIX:-}wikijs-postgres

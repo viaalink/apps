@@ -1,0 +1,133 @@
+services:
+  passbolt:
+    # The image variant that runs as an ordinary user (www-data) and listens on 8080.
+    image: passbolt/passbolt:${PASSBOLT_VERSION}
+    container_name: ${CONTAINER_PREFIX:-}passbolt
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      # The address people use, in every link and mail. Passbolt's browser extension works on
+      # an https address only; without a published address it is this machine.
+      APP_FULL_BASE_URL: ${PASSBOLT_URL:-${PASSBOLT_LOCAL_URL}}
+      DATASOURCES_DEFAULT_HOST: ${CONTAINER_PREFIX:-}passbolt-mariadb
+      DATASOURCES_DEFAULT_PORT: "3306"
+      DATASOURCES_DEFAULT_DATABASE: ${PASSBOLT_MARIADB_DATABASE}
+      DATASOURCES_DEFAULT_USERNAME: ${PASSBOLT_MARIADB_USER}
+      DATASOURCES_DEFAULT_PASSWORD: ${PASSBOLT_MARIADB_PASSWORD}
+      SECURITY_SALT: ${PASSBOLT_SECURITY_SALT}
+      # Nobody makes an account for themselves: an administrator invites people. true lets
+      # an administrator name mail domains whose people may register.
+      PASSBOLT_PLUGINS_SELF_REGISTRATION_ENABLED: ${PASSBOLT_SELF_REGISTRATION}
+      # The proxy in front speaks https; Passbolt itself answers plain http on its port and
+      # takes the scheme and the visitor's address from what the proxy passes on.
+      PASSBOLT_SSL_FORCE: "false"
+      PASSBOLT_SECURITY_PROXIES_ACTIVE: "true"
+      # Mail (invitations, account recovery). The prepare step fills these in when the
+      # project has a mail app; without a host, mail waits in Passbolt's queue.
+      EMAIL_TRANSPORT_DEFAULT_HOST: ${PASSBOLT_SMTP_HOST}
+      EMAIL_TRANSPORT_DEFAULT_PORT: ${PASSBOLT_SMTP_PORT}
+      # The login at the relay and whether the connection is encrypted: handed to Passbolt by
+      # the start line below, and only when they are wanted.
+      RELAY_USER: ${PASSBOLT_SMTP_USER}
+      RELAY_PASSWORD: ${PASSBOLT_SMTP_PASSWORD}
+      RELAY_TLS: ${PASSBOLT_SMTP_TLS}
+      # Who has an account is decided in Authentik when one is connected (the prepare step
+      # fills these in): the people of that group, checked at every setup and every few minutes.
+      ACCOUNTS_URL: ${PASSBOLT_ACCOUNTS_URL}
+      ACCOUNTS_TOKEN: ${PASSBOLT_ACCOUNTS_TOKEN}
+      ACCOUNTS_GROUP: ${PASSBOLT_ACCOUNTS_GROUP}
+      ACCOUNTS_EVERY: ${PASSBOLT_ACCOUNTS_EVERY}
+      ACCOUNTS_KEEP: ${PASSBOLT_ADMIN_EMAIL}
+      EMAIL_DEFAULT_FROM: ${PASSBOLT_SMTP_FROM}
+      EMAIL_DEFAULT_FROM_NAME: ${PASSBOLT_SMTP_FROM_NAME}
+    # Passbolt reads its TLS and login settings as "set or not set": any text in the TLS setting,
+    # also "false", switches encryption on, and an empty user name still makes it log in at the
+    # relay. So they are set only when wanted, before the image's own start script runs.
+    command:
+      - bash
+      - -c
+      - |
+        [ "$$RELAY_TLS" != "true" ] || export EMAIL_TRANSPORT_DEFAULT_TLS=true
+        [ -z "$$RELAY_USER" ] || export EMAIL_TRANSPORT_DEFAULT_USERNAME="$$RELAY_USER" EMAIL_TRANSPORT_DEFAULT_PASSWORD="$$RELAY_PASSWORD"
+        # The accounts check, every few minutes, once Passbolt has started; what it did goes to the log.
+        if [ -n "$$ACCOUNTS_TOKEN" ]; then
+          ( while sleep "$$ACCOUNTS_EVERY"; do
+              [ ! -f /accounts/round.sh ] || bash /accounts/round.sh || echo "ACCOUNTS the round did not end well"
+            done ) &
+        fi
+        exec /docker-entrypoint.sh
+    # The two folders a backup must hold next to the database: with the server's GPG key
+    # gone, nobody can sign in any more.
+    volumes:
+      - passbolt-gpg:/etc/passbolt/gpg
+      - passbolt-jwt:/etc/passbolt/jwt
+      # The accounts check, put there by the prepare step at every start.
+      - ${VIA_APP_DATA_DIR}/accounts:/accounts:ro
+    ports:
+      - ${PASSBOLT_BIND:-127.0.0.1}:${PASSBOLT_PORT}:8080
+    networks:
+      - apps
+    depends_on:
+      passbolt-mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthcheck/status.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    labels:
+      via.service: passbolt
+      via.role: main
+      via.tier: tier2
+      via.category: security
+
+  passbolt-mariadb:
+    image: mariadb:${PASSBOLT_MARIADB_VERSION}
+    container_name: ${CONTAINER_PREFIX:-}passbolt-mariadb
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      MARIADB_ROOT_PASSWORD: ${PASSBOLT_MARIADB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${PASSBOLT_MARIADB_DATABASE}
+      MARIADB_USER: ${PASSBOLT_MARIADB_USER}
+      MARIADB_PASSWORD: ${PASSBOLT_MARIADB_PASSWORD}
+    volumes:
+      - passbolt-db:/var/lib/mysql
+    networks:
+      - apps
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    labels:
+      via.service: passbolt
+      via.role: database
+      via.tier: tier2
+
+volumes:
+  passbolt-db:
+    driver: local
+    driver_opts:
+      type: none
+      device: ${VIA_APP_DATA_DIR}/db
+      o: bind
+  passbolt-gpg:
+    driver: local
+    driver_opts:
+      type: none
+      device: ${VIA_APP_DATA_DIR}/gpg
+      o: bind
+  passbolt-jwt:
+    driver: local
+    driver_opts:
+      type: none
+      device: ${VIA_APP_DATA_DIR}/jwt
+      o: bind
+
+networks:
+  apps:
+    name: ${VIA_APPS_NETWORK}
+    external: true

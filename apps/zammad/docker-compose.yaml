@@ -69,6 +69,8 @@ services:
       ZAMMAD_HTTP_TYPE: ${ZAMMAD_HTTP_TYPE:-https}
       ZAMMAD_FQDN: ${ZAMMAD_HOST:-localhost:9120}
       RAILS_TRUSTED_PROXIES: 172.16.0.0/12,10.0.0.0/8,192.168.0.0/16
+      # Behind a published address every request counts as https (config/initializers/omniauth_csrf_fix.rb).
+      ZAMMAD_FORCE_HTTPS: ${ZAMMAD_URL:+true}
       TZ: ${TIMEZONE:-UTC}
     volumes:
     - zammad-storage:/opt/zammad/storage
@@ -150,7 +152,7 @@ services:
     - zammad-railsserver
     - zammad-websocket
     ports:
-    - ${ZAMMAD_PORT}:8080
+    - ${ZAMMAD_BIND:-127.0.0.1}:${ZAMMAD_PORT}:8080
     environment:
       POSTGRESQL_HOST: ${CONTAINER_PREFIX:-}zammad-postgres
       POSTGRESQL_PORT: '5432'
@@ -166,7 +168,10 @@ services:
       ZAMMAD_FQDN: ${ZAMMAD_HOST:-localhost:9120}
       RAILS_TRUSTED_PROXIES: 172.16.0.0/12,10.0.0.0/8,192.168.0.0/16
       TZ: ${TIMEZONE:-UTC}
-      NGINX_SERVER_SCHEME: https
+      # What Zammad is told about the request: https behind a published address (the proxy in
+      # front ends TLS), and the request's own scheme without one. Told "https" on a plain
+      # http address, Zammad sends the browser to https after a sign-in through Authentik.
+      NGINX_SERVER_SCHEME: ${ZAMMAD_URL:+https}
     volumes:
     - zammad-storage:/opt/zammad/storage
     networks:

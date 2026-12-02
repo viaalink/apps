@@ -56,7 +56,7 @@ services:
     container_name: ${CONTAINER_PREFIX:-}superset
     restart: unless-stopped
     ports:
-    - ${SUPERSET_PORT}:8088
+    - ${SUPERSET_BIND:-127.0.0.1}:${SUPERSET_PORT}:8088
     environment: &superset-env
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
       SUPERSET_CONFIG_PATH: /app/superset_config.py

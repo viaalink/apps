@@ -27,17 +27,19 @@ services:
       via.tier: tier1
   mautic:
     # The image is built from this package: upstream Mautic plus what its SAML sign-in
-    # needs to work (see docker/Dockerfile).
+    # needs to work (see docker/Dockerfile). The number after the Mautic version counts the
+    # changes to docker/: raise it with every change there, in all three services. An installed
+    # app builds the image again only under a new name.
     build: &mautic-build
       context: ./docker
       args:
         MAUTIC_VERSION: ${MAUTIC_VERSION}
-    image: via-mautic:${MAUTIC_VERSION}
+    image: via-mautic:${MAUTIC_VERSION}-2
     container_name: ${CONTAINER_PREFIX:-}mautic
     restart: unless-stopped
     mem_limit: 512m
     ports:
-    - ${MAUTIC_PORT}:80
+    - ${MAUTIC_BIND:-127.0.0.1}:${MAUTIC_PORT}:80
     environment:
     - MAUTIC_DB_HOST=${CONTAINER_PREFIX:-}mautic-mysql
     - MAUTIC_DB_PORT=3306
@@ -74,7 +76,7 @@ services:
   # Runs Mautic's scheduled jobs (segments, campaigns, sending).
   mautic-cron:
     build: *mautic-build
-    image: via-mautic:${MAUTIC_VERSION}
+    image: via-mautic:${MAUTIC_VERSION}-2
     container_name: ${CONTAINER_PREFIX:-}mautic-cron
     restart: unless-stopped
     mem_limit: 128m
@@ -112,7 +114,7 @@ services:
   # Works through the queues (mail to send, page hits to store).
   mautic-worker:
     build: *mautic-build
-    image: via-mautic:${MAUTIC_VERSION}
+    image: via-mautic:${MAUTIC_VERSION}-2
     container_name: ${CONTAINER_PREFIX:-}mautic-worker
     restart: unless-stopped
     mem_limit: 512m

@@ -2,7 +2,7 @@
 spec: 1
 id: gitea
 name: Gitea
-summary: "Git hosting with pull requests, issues and a container registry."
+summary: "Git hosting with pull requests, issues and a container registry. Nothing is shown without a sign-in. Connects its sign-in to Authentik when that runs in the project."
 category: development
 license: MIT
 upstream:
@@ -14,3 +14,9 @@ setup:
   - name: Wait until Gitea answers
     waitFor: "http://127.0.0.1:${{ env.GITEA_PORT }}/api/healthz"
     timeoutMs: 600000
+  - name: Make the first administrator when Gitea has none
+    run: bun "${VIA_APP_DIR:-packages/gitea}/scripts/setup.ts"
+  - name: Connect sign-in to Authentik when it runs in this project
+    run: bun "${VIA_APP_DIR:-packages/gitea}/scripts/connect-sign-in.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/gitea}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/gitea}/../authentik/scripts/proxy-client.ts" gitea --if-asked; fi

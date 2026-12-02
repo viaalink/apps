@@ -11,6 +11,25 @@ network:
         Expires: ["0"]
       # authPolicy: users
       # authBypassPaths: ["/saml/acs", "/api/*"]
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # Mautic's public side is for people without an account: the websites that are tracked load the
+      # tracking script and report page views and events; forms on those sites are loaded from and sent
+      # to Mautic, with the script and images under /media; and a mail Mautic sent carries its tracking
+      # pixel, its "view in browser" and unsubscribe links, and tracked links that go through /r/.
+      # The last path is where Authentik sends the browser back with its signed answer when someone
+      # signs in to Mautic through it: Mautic checks the signature. Everything under /s/ besides that,
+      # where the marketers work, sits behind the sign-in.
+      login:
+        open:
+          - /mtc.js
+          - /mtracking.gif
+          - /mtc/event
+          - /form/*
+          - /email/*
+          - /r/*
+          - /media/*
+          - /s/saml/login_check
       public: true
       subdomain: mautic
       env:

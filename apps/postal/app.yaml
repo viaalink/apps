@@ -10,9 +10,14 @@ upstream:
   url: https://postalserver.io
 data:
   - config
+files:
+  # Stands in for POSTAL_EXTRA_CA_FILE while that is not set; stays empty.
+  - to: extra-ca.pem
 prepare:
   - name: Write Postal's configuration and connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/postal}/scripts/prepare.ts"
 setup:
   - name: Make the database tables and the first administrator
     run: bun "${VIA_APP_DIR:-packages/postal}/scripts/setup.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/postal}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/postal}/../authentik/scripts/proxy-client.ts" postal --if-asked; fi

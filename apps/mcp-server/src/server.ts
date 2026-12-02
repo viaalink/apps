@@ -24,6 +24,7 @@ import {
   SCOPE as OAUTH_SCOPE,
 } from "./oauth.ts";
 import { capabilitiesFrom, isListed, projectDir } from "./capabilities.ts";
+import { callerKind, requestLine } from "./request-log.ts";
 import { containerLogs, containersOf, dockerBase, listContainers } from "./docker.ts";
 
 // Configuration
@@ -32,6 +33,8 @@ const API_KEYS = (process.env.MCP_API_KEYS || "")
   .split(",")
   .map((key) => key.trim())
   .filter(Boolean);
+// The project's own key, named apart so the request log can tell it from the keys the installation added.
+const PROJECT_API_KEY = (process.env.MCP_PROJECT_API_KEY || "").trim();
 const CLIENT_VERSION = "1.8.0";  // Update this when releasing new client versions
 
 // What this server was given: decides which tools are listed.
@@ -73,7 +76,13 @@ const SETUP_TOKEN_TTL = 1800000; // 30 minutes
 
 // API Key Configuration: the secret that signs the keys people get after signing in.
 const JWT_SECRET = process.env.MCP_SIGNING_SECRET || "";
-if (JWT_SECRET.length < 32) throw new Error("MCP_SIGNING_SECRET must be set (at least 32 characters)");
+if (JWT_SECRET.length < 32) {
+  // Said once and plainly, then stop: a stack trace at every restart helps nobody.
+  console.error(
+    "The MCP server does not start: it has no signing secret of at least 32 characters. Put MCP_SERVER_SIGNING_SECRET in the project's .env ('via env init' generates it) and start the app again.",
+  );
+  process.exit(78);
+}
 const API_KEY_EXPIRY_DAYS = parseInt(process.env.API_KEY_EXPIRY_DAYS || "365"); // 1 year default
 
 // API Key generation and validation
@@ -726,8 +735,8 @@ async function createMcpServer(): Promise<McpServer> {
   // ============================================
   // SERVICE TOOLS
   // ============================================
-  // With a project folder these run its recipes (which know its services).
-  // Without one they read the project's containers straight from Docker.
+  // What Docker itself says about the project's containers (found by name, with the project's
+  // container prefix). A service without a container is "not found", never a guessed state.
 
   const asText = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
   async function ownContainers(service: string) {
@@ -737,7 +746,8 @@ async function createMcpServer(): Promise<McpServer> {
       return asText({
         service,
         running: containers.every((c) => c.state === "running"),
-        healthy: containers.every((c) => c.state === "running" && c.health !== "unhealthy"),
+        // Healthy is what Docker says: a container that is still starting is not healthy yet; one without a health check counts by running.
+        healthy: containers.every((c) => c.state === "running" && (c.health === "healthy" || c.health === "")),
         main_container: containers[0]?.name,
         containers
       });
@@ -753,15 +763,7 @@ async function createMcpServer(): Promise<McpServer> {
       name: z.string().describe("Service name")
     },
     async (args: { name: string }) => {
-      if (!CAPS.project) return ownContainers(args.name);
-      // Use service registry for status (includes runtime info from Docker)
-      const result = execJust(`registry ${args.name} --json`, { json: true });
-
-      if (!result.success) {
-        return { content: [{ type: "text", text: JSON.stringify({ error: result.error }) }] };
-      }
-
-      return { content: [{ type: "text", text: JSON.stringify(result.data, null, 2) }] };
+      return ownContainers(args.name);
     }
   );
 
@@ -772,29 +774,7 @@ async function createMcpServer(): Promise<McpServer> {
       name: z.string().describe("Service name")
     },
     async (args: { name: string }) => {
-      if (!CAPS.project) return ownContainers(args.name);
-      // Use service registry - includes health status from Docker
-      const result = execJust(`registry ${args.name} --json`, { json: true });
-
-      if (!result.success) {
-        return { content: [{ type: "text", text: JSON.stringify({ error: result.error }) }] };
-      }
-
-      // Extract health-relevant info
-      const data = result.data;
-      const healthInfo = {
-        service: data.name,
-        running: data.running,
-        healthy: data.healthy,
-        main_container: data.main_container,
-        containers: data.containers?.map((c: any) => ({
-          name: c.name,
-          status: c.status,
-          health: c.health
-        }))
-      };
-
-      return { content: [{ type: "text", text: JSON.stringify(healthInfo, null, 2) }] };
+      return ownContainers(args.name);
     }
   );
 
@@ -806,54 +786,13 @@ async function createMcpServer(): Promise<McpServer> {
       lines: z.number().optional().describe("Number of log lines to retrieve (default: 50)")
     },
     async (args: { name: string; lines?: number }) => {
-      if (!CAPS.project) {
-        try {
-          const main = containersOf(await listContainers(dockerBase(DOCKER_HOST), DOCKER_SCOPE), CONTAINER_PREFIX, args.name)[0];
-          if (!main) return asText({ error: `No container found for service: ${args.name}` });
-          const lines = args.lines || 50;
-          return asText({ service: args.name, container: main.name, lines, logs: await containerLogs(dockerBase(DOCKER_HOST), main.name, lines) });
-        } catch (err: any) {
-          return asText({ error: err.message });
-        }
-      }
-      // First get the main container name from registry
-      const regResult = execJust(`registry ${args.name} --json`, { json: true });
-
-      if (!regResult.success) {
-        return { content: [{ type: "text", text: JSON.stringify({ error: regResult.error }) }] };
-      }
-
-      const mainContainer = regResult.data?.main_container;
-      if (!mainContainer) {
-        return { content: [{ type: "text", text: JSON.stringify({ error: `No container found for service: ${args.name}` }) }] };
-      }
-
-      // Get logs directly from Docker
-      const lines = args.lines || 50;
       try {
-        const { spawnSync } = require("child_process");
-        const ran = spawnSync("docker", ["logs", String(mainContainer), "--tail", String(Math.floor(Number(lines)) || 50)], {
-          encoding: "utf-8",
-          timeout: 30000,
-          env: { ...process.env, ...(DOCKER_HOST ? { DOCKER_HOST } : {}) }
-        });
-        if (ran.error) throw ran.error;
-        // A container writes to both streams; the order between them is not kept.
-        const logs = `${ran.stdout || ""}${ran.stderr || ""}`;
-
-        return {
-          content: [{
-            type: "text",
-            text: JSON.stringify({
-              service: args.name,
-              container: mainContainer,
-              lines: lines,
-              logs: logs.split("\n")
-            }, null, 2)
-          }]
-        };
+        const main = containersOf(await listContainers(dockerBase(DOCKER_HOST), DOCKER_SCOPE), CONTAINER_PREFIX, args.name)[0];
+        if (!main) return asText({ error: `No container found for service: ${args.name}` });
+        const lines = args.lines || 50;
+        return asText({ service: args.name, container: main.name, lines, logs: await containerLogs(dockerBase(DOCKER_HOST), main.name, lines) });
       } catch (err: any) {
-        return { content: [{ type: "text", text: JSON.stringify({ error: err.message }) }] };
+        return asText({ error: err.message });
       }
     }
   );
@@ -4489,6 +4428,28 @@ curl -X POST "${baseUrl}/mcp" \\
   // endpoint, with the legacy dispatcher as the fallback for every other route.
   const app = express();
   app.set("trust proxy", 1);
+
+  // One line per answered request: time, method, path, status and how the caller was
+  // recognised. Never the key or token itself, a cookie, the query string or the body.
+  app.use((req, res, next) => {
+    const authorization = req.headers.authorization;
+    const url = req.originalUrl || req.url;
+    res.on("finish", () => {
+      void callerKind(authorization, {
+        projectKey: PROJECT_API_KEY,
+        extraKeys: API_KEYS.filter((key) => key !== PROJECT_API_KEY),
+        same: sameSecret,
+        signedIn: async (token) => {
+          if (validateApiKey(token).valid) return true;
+          await OAUTH_PROVIDER.verifyAccessToken(token);
+          return true;
+        },
+      }).then((caller) => {
+        console.log(requestLine({ time: new Date(), method: req.method, url, status: res.statusCode, caller }));
+      });
+    });
+    next();
+  });
 
   // CORS + preflight in front of everything. A preflight (OPTIONS) carries no
   // Authorization, so it must never reach the auth gate; and a browser client can

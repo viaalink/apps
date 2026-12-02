@@ -146,7 +146,7 @@ services:
     # runs out while starting.
     mem_limit: 2g
     ports:
-    - ${LANGFUSE_PORT}:3000
+    - ${LANGFUSE_BIND:-127.0.0.1}:${LANGFUSE_PORT}:3000
     environment: &langfuse-env
       DATABASE_URL: postgresql://${LANGFUSE_POSTGRES_USER}:${LANGFUSE_POSTGRES_PASSWORD}@${CONTAINER_PREFIX:-}langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB}
       DIRECT_URL: postgresql://${LANGFUSE_POSTGRES_USER}:${LANGFUSE_POSTGRES_PASSWORD}@${CONTAINER_PREFIX:-}langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB}
@@ -193,8 +193,20 @@ services:
       AUTH_AUTHENTIK_CLIENT_ID: ${LANGFUSE_OIDC_ISSUER:+${LANGFUSE_OAUTH_CLIENT_ID:-}}
       AUTH_AUTHENTIK_CLIENT_SECRET: ${LANGFUSE_OIDC_ISSUER:+${LANGFUSE_OAUTH_CLIENT_SECRET:-}}
       AUTH_AUTHENTIK_ISSUER: ${LANGFUSE_OIDC_ISSUER:-}
+      # A person who signs in through Authentik gets the account Langfuse already has for their
+      # e-mail address. Langfuse does not ask whether that address is verified, so Authentik
+      # hands it an address only for a person whose account there calls it verified
+      # (scripts/connect-sign-in.ts): anyone else is not signed in.
       AUTH_AUTHENTIK_ALLOW_ACCOUNT_LINKING: "true"
+      # An authority of your own (LANGFUSE_EXTRA_CA_FILE), trusted besides the public ones.
+      NODE_EXTRA_CA_CERTS: ${LANGFUSE_EXTRA_CA_FILE:+/etc/ssl/via-extra-ca.pem}
       TZ: ${TIMEZONE:-UTC}
+    # Without a published address Authentik is reached as authentik.localhost: the browser
+    # resolves that to this machine, the container through this entry.
+    extra_hosts:
+    - authentik.localhost:host-gateway
+    volumes:
+    - ${LANGFUSE_EXTRA_CA_FILE:-${VIA_APP_DATA_DIR}/extra-ca.pem}:/etc/ssl/via-extra-ca.pem:ro
     networks:
     - apps
     depends_on:
@@ -228,6 +240,8 @@ services:
     mem_limit: 1g
     environment:
       <<: *langfuse-env
+    volumes:
+    - ${LANGFUSE_EXTRA_CA_FILE:-${VIA_APP_DATA_DIR}/extra-ca.pem}:/etc/ssl/via-extra-ca.pem:ro
     networks:
     - apps
     depends_on:

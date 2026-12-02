@@ -27,7 +27,16 @@ const makeClient = authentikScript("oidc-client.ts", "Langfuse");
 if (!makeClient) process.exit(0);
 
 const made = Bun.spawnSync(
-  ["bun", makeClient, "langfuse", "--redirect-path=/api/auth/callback/authentik", "--name=Langfuse"],
+  // Langfuse gives a person who signs in the account it already has for their e-mail address,
+  // and does not ask whether the address is verified: Authentik hands it only verified addresses.
+  [
+    "bun",
+    makeClient,
+    "langfuse",
+    "--redirect-path=/api/auth/callback/authentik",
+    "--name=Langfuse",
+    "--verified-email-only",
+  ],
   {
     stdout: "inherit",
     stderr: "inherit",

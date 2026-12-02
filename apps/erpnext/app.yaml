@@ -22,3 +22,5 @@ setup:
     run: bun "${VIA_APP_DIR:-packages/erpnext}/scripts/setup.ts"
   - name: Connect sign-in to Authentik when it runs in this project
     run: bun "${VIA_APP_DIR:-packages/erpnext}/scripts/connect-sign-in.ts"
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/erpnext}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/erpnext}/../authentik/scripts/proxy-client.ts" erpnext --if-asked; fi

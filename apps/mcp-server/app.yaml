@@ -24,3 +24,5 @@ setup:
   - name: Wait until the MCP server answers
     waitFor: "http://127.0.0.1:${{ env.MCP_SERVER_PORT }}/health"
     timeoutMs: 300000
+  - name: Have Authentik learn the app's address, when the project puts its sign-in in front
+    run: if [ -f "${VIA_APP_DIR:-packages/mcp-server}/../authentik/scripts/proxy-client.ts" ]; then bun "${VIA_APP_DIR:-packages/mcp-server}/../authentik/scripts/proxy-client.ts" mcp-server --if-asked; fi

@@ -35,6 +35,8 @@ const made = Bun.spawnSync(
     // Mattermost signs in through its GitLab settings: it wants the user as GitLab would describe one, with a number as id.
     "--sub-mode=user_id",
     `--mappings=${join(appDir, "scripts", "sign-in-mappings.json")}`,
+    // Whether an address is verified is told per person, from the account in Authentik.
+    "--verified-email",
   ],
   {
     stdout: "inherit",

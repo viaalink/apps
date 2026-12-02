@@ -4,7 +4,7 @@ network:
     vaultwarden:
       name: Vaultwarden
       dial: "127.0.0.1:${{ env.VAULTWARDEN_PORT }}"
-      host: "vault.${{ macro.tunnelEndpoint() }}"
+      host: "${{ macro.hostname('env:VAULTWARDEN_URL') }}"
       # No basic_auth and no edge sign-in: the Bitwarden apps and the bw CLI talk
       # to the API directly and cannot pass a second login.
       public: true

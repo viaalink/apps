@@ -36,7 +36,8 @@ network:
                 request:
                   set:
                     X-Forwarded-Proto: ["https"]
-                    X-Forwarded-Host: ["{http.request.host}"]
+                    # With the port, when the address has one: Redmine builds its redirects from it.
+                    X-Forwarded-Host: ["{http.request.hostport}"]
                     X-Forwarded-Port: ["443"]
           terminal: true
         # Without this route ordinary traffic falls through to the generated host route,
@@ -54,11 +55,19 @@ network:
                 request:
                   set:
                     X-Forwarded-Proto: ["https"]
-                    X-Forwarded-Host: ["{http.request.host}"]
+                    # With the port, when the address has one: Redmine builds its redirects from it.
+                    X-Forwarded-Host: ["{http.request.hostport}"]
                     X-Forwarded-Port: ["443"]
           terminal: true
       # authPolicy: users
       # authBypassPaths: ["/oauth", "/oauth2callback"]
+      # With a sign-in in front of the project's apps (network.caddy.login in the project's
+      # via.yaml), these paths go straight to the app. Without one they say nothing.
+      # Programs use the REST API with a user's API key: every address that ends in .json or .xml.
+      login:
+        open:
+          - "*.json"
+          - "*.xml"
       public: true
       subdomain: redmine
       env:

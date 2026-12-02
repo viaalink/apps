@@ -18,7 +18,7 @@ network:
                 request:
                   set:
                     X-Forwarded-Proto: ["https"]
-                    X-Forwarded-Host: ["{http.request.host}"]
+                    X-Forwarded-Host: ["{http.request.hostport}"]
                     X-Forwarded-Port: ["443"]
               upstreams:
                 - dial: "127.0.0.1:${{ env.AUTHENTIK_PORT }}"

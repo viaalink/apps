@@ -274,7 +274,7 @@ services:
     command:
     - nginx-entrypoint.sh
     ports:
-    - ${ERPNEXT_PORT}:8080
+    - ${ERPNEXT_BIND:-127.0.0.1}:${ERPNEXT_PORT}:8080
     environment:
       BACKEND: ${CONTAINER_PREFIX:-}erpnext-backend:8000
       SOCKETIO: ${CONTAINER_PREFIX:-}erpnext-websocket:9000

@@ -9,7 +9,32 @@
 import { envGet } from "./_setup-env.ts";
 
 export const container = envGet("OPENPROJECT_CONTAINER_NAME") || `${envGet("CONTAINER_PREFIX")}openproject`;
-export const base = `http://localhost:${envGet("OPENPROJECT_PORT")}`;
+
+/** The address OpenProject is served on: its published one, else this machine and its port. */
+function servedOn(): URL {
+  const published = envGet("OPENPROJECT_URL").replace(/\/+$/, "");
+  return new URL(/^https?:\/\//.test(published) ? published : `http://localhost:${envGet("OPENPROJECT_PORT")}`);
+}
+
+/**
+ * Ask OpenProject on its local port the way the proxy in front of it does: the request names
+ * the address OpenProject is served on as its host and says how the visitor reached the proxy.
+ * OpenProject answers only for that address, and one on https hands its session cookie to a
+ * request that came in over https only. Redirects are not followed.
+ */
+export function ask(path: string, init: RequestInit = {}): Promise<Response> {
+  const site = servedOn();
+  const at = new URL(path, site);
+  return fetch(`http://127.0.0.1:${envGet("OPENPROJECT_PORT")}${at.pathname}${at.search}`, {
+    ...init,
+    redirect: "manual",
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      host: site.host,
+      "x-forwarded-proto": site.protocol.replace(":", ""),
+    },
+  });
+}
 
 /**
  * One run of OpenProject's console. Values go in through the environment
@@ -47,13 +72,12 @@ export async function signedInAs(login: string, password: string): Promise<strin
     }
   };
   const cookie = (): string => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
-  const form = await fetch(`${base}/login`, { redirect: "manual" });
+  const form = await ask("/login");
   keep(form);
   const token = (await form.text()).match(/name="authenticity_token" value="([^"]+)"/)?.[1] ?? "";
   if (!token) return "";
-  let answer = await fetch(`${base}/login`, {
+  let answer = await ask("/login", {
     method: "POST",
-    redirect: "manual",
     headers: { cookie: cookie(), "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ authenticity_token: token, username: login, password }).toString(),
   });
@@ -62,10 +86,10 @@ export async function signedInAs(login: string, password: string): Promise<strin
   for (let hop = 0; hop < 6 && answer.status >= 300 && answer.status < 400; hop++) {
     const next = answer.headers.get("location");
     if (!next) break;
-    answer = await fetch(new URL(next, base), { redirect: "manual", headers: { cookie: cookie() } });
+    answer = await ask(next, { headers: { cookie: cookie() } });
     keep(answer);
   }
-  const me = await fetch(`${base}/api/v3/users/me`, {
+  const me = await ask("/api/v3/users/me", {
     headers: { cookie: cookie(), "X-Requested-With": "XMLHttpRequest" },
   });
   if (!me.ok) return "";

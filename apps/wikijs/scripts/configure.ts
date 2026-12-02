@@ -8,8 +8,15 @@
  *   1. If WIKIJS_API_KEY is in .env AND GraphQL accepts it, reuse and
  *      exit 0 (idempotent).
  *   2. Otherwise: login via strategy="local" (admin created by setup.ts),
- *      apply site config, enable GraphQL API, create a 365-day fullAccess key
+ *      apply site config, close the wiki to visitors (first setup only),
+ *      enable GraphQL API, create a 365-day fullAccess key
  *      (group 1 = Administrators), and save it in .env as WIKIJS_API_KEY.
+ *
+ * Closed to visitors: a new Wiki.js lets anyone who reaches it read every page
+ *   without a login. On a first setup (no API key in .env yet) the Guests group
+ *   loses its rights, so a visitor gets the login page. A wiki that is meant to be
+ *   public gets them back in Administration > Groups > Guests; a later setup leaves
+ *   that alone, also when it has to make a new key.
  *
  * Audit note (api-key.md): setup.ts always creates a local admin via
  *   /finalize before any OAuth2 strategy is registered. The local strategy
@@ -126,7 +133,45 @@ if (siteRes.data?.site?.updateConfig?.responseResult?.succeeded) {
   ts(`  ! Site config: ${siteRes.data?.site?.updateConfig?.responseResult?.message ?? JSON.stringify(siteRes)}`);
 }
 
-// --- 4. Enable API ------------------------------------------------------
+// --- 4. Closed to visitors (first setup only) ------------------------------
+if (!existingKey) {
+  // Group 2 is the Guests group Wiki.js makes: what someone without a login may do.
+  const guests = (
+    await gql<{ groups: { single: { name: string; redirectOnLogin: string; permissions: string[] } | null } }>(
+      "{ groups { single(id: 2) { name redirectOnLogin permissions } } }",
+      {},
+      jwt,
+    )
+  ).data?.groups?.single;
+  if (!guests || guests.name !== "Guests") {
+    console.error(
+      `[WIKIJS] ERROR: group 2 is ${guests ? `"${guests.name}"` : "missing"}, expected Wiki.js's Guests group`,
+    );
+    process.exit(1);
+  }
+  if (guests.permissions.length === 0) {
+    ts("  ✓ Visitors without a login already read nothing");
+  } else {
+    const closed = await gql<{ groups: { update: { responseResult: { succeeded: boolean; message: string } } } }>(
+      `mutation Close($redirect: String!) {
+        groups { update(id: 2, name: "Guests", redirectOnLogin: $redirect, permissions: [], pageRules: []) {
+          responseResult { succeeded message }
+        } }
+      }`,
+      { redirect: guests.redirectOnLogin || "/" },
+      jwt,
+    );
+    if (!closed.data?.groups?.update?.responseResult?.succeeded) {
+      const msg =
+        closed.data?.groups?.update?.responseResult?.message ?? closed.errors?.[0]?.message ?? JSON.stringify(closed);
+      console.error(`[WIKIJS] ERROR: the wiki could not be closed to visitors: ${msg}`);
+      process.exit(1);
+    }
+    ts("  ✓ Closed to visitors: reading a page needs a login (Administration > Groups > Guests opens it again)");
+  }
+}
+
+// --- 5. Enable API ------------------------------------------------------
 ts("Enabling GraphQL API...");
 const apiRes = await gql<{
   authentication: { setApiState: { responseResult: { succeeded: boolean; message: string } } };
@@ -143,7 +188,7 @@ if (apiRes.data?.authentication?.setApiState?.responseResult?.succeeded) {
   ts(`  ! API state: ${apiRes.data?.authentication?.setApiState?.responseResult?.message ?? JSON.stringify(apiRes)}`);
 }
 
-// --- 5. Create API key --------------------------------------------------
+// --- 6. Create API key --------------------------------------------------
 ts("Creating API key (365d, fullAccess, group=1)...");
 // Wiki.js 2.x uses jsonwebtoken under the hood: `expiration` must be a
 // jsonwebtoken-style timespan ("1d", "20h", "365d") or a number of seconds.
@@ -176,7 +221,7 @@ if (!newKey) {
 await setEnv("WIKIJS_API_KEY", newKey);
 ts(`  ✓ API key created (sha256:${shortHash(newKey)}), saved in .env`);
 
-// --- 6. Smoke-test the new key ------------------------------------------
+// --- 7. Smoke-test the new key ------------------------------------------
 if (!(await isKeyValid(newKey))) {
   console.error("[WIKIJS] ERROR: newly created key does not authenticate");
   process.exit(1);
